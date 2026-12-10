@@ -1,0 +1,867 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Swift Home</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Newsreader:ital,opsz,wght@1,6..72,400;1,6..72,500&display=swap">
+<style>
+:root{
+  /* Storybook over a live 3D scene: no boxed panels. Type sits on soft scrims.
+     Title bottom-left, journey bar top-centre, chapter cards upper third, results centred. */
+  --ink:#fff8ef;
+  --ink-dim:rgba(255,248,239,.76);
+  --ink-faint:rgba(255,248,239,.5);
+  --night:#0c1428;
+  --scarf:#e8513a;
+  --gold:#ffcf7a;
+  --c1:#efb07c;   /* Sea Arches sandstone */
+  --c2:#e0735a;   /* Drowned Town brick */
+  --c3:#93a9ff;   /* Lighthouse Reach night */
+  --display:"Bricolage Grotesque","Avenir Next","Segoe UI",system-ui,sans-serif;
+  --story:"Newsreader",Georgia,"Times New Roman",serif;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0;overflow:hidden;background:var(--night)}
+body{color:var(--ink);font:15px/1.45 var(--display);touch-action:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;text-shadow:0 1px 12px rgba(6,10,24,.35)}
+#stage{position:fixed;inset:0}
+#stage canvas{display:block;width:100%;height:100%}
+:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+kbd{font:600 12px/1 var(--display);padding:3px 6px 4px;border-radius:6px;background:rgba(255,248,239,.14);box-shadow:inset 0 -2px 0 rgba(0,0,0,.25);color:var(--ink);text-shadow:none}
+
+/* scrims */
+.scrim{position:fixed;inset:0;pointer-events:none;transition:opacity .5s}
+#scrimTitle{background:linear-gradient(90deg,rgba(8,14,32,.78) 0%,rgba(8,14,32,.45) 38%,rgba(8,14,32,0) 64%)}
+#scrimDim{background:radial-gradient(ellipse at 50% 55%,rgba(8,14,32,.55),rgba(8,14,32,.82))}
+@media (max-width:760px){#scrimTitle{background:linear-gradient(0deg,rgba(8,14,32,.86) 0%,rgba(8,14,32,.6) 45%,rgba(8,14,32,0) 75%)}}
+.edge{position:fixed;top:0;bottom:0;width:26vw;pointer-events:none;opacity:0}
+.edge.l{left:0;background:linear-gradient(90deg,rgba(255,207,122,.28),rgba(255,207,122,0))}
+.edge.r{right:0;background:linear-gradient(270deg,rgba(255,207,122,.28),rgba(255,207,122,0))}
+.edge.go{animation:edge .38s ease-out}
+@keyframes edge{0%{opacity:1}100%{opacity:0}}
+
+/* ---------- HUD ---------- */
+.hud{position:fixed;top:0;left:0;right:0;z-index:3;pointer-events:none;padding-top:calc(14px + env(safe-area-inset-top,0px));padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:grid;grid-template-columns:1fr auto 1fr;align-items:start}
+.hud-center{grid-column:2;display:grid;justify-items:center;gap:8px;width:clamp(210px,42vw,400px)}
+.score{font:800 clamp(46px,8vw,68px)/.9 var(--display);font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.score.pop{animation:pop .3s ease-out}
+@keyframes pop{0%{transform:scale(1.25);color:var(--gold)}100%{transform:scale(1)}}
+.now{font:600 12px/1 var(--display);letter-spacing:.14em;text-transform:uppercase;color:var(--ink-dim);white-space:nowrap}
+.tools{grid-column:3;justify-self:end;display:flex;gap:8px;pointer-events:auto}
+.icon-btn{width:42px;height:42px;display:grid;place-items:center;border-radius:50%;border:0;background:rgba(8,14,32,.38);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);color:var(--ink);cursor:pointer;padding:0}
+.icon-btn:hover{background:rgba(8,14,32,.6)}
+.icon-btn svg{width:20px;height:20px}
+.toast{min-height:18px;font:italic 500 17px/1 var(--story);color:var(--gold);opacity:0;white-space:nowrap}
+.toast.go{animation:toast 1.1s ease-out}
+@keyframes toast{0%{opacity:0;transform:translateY(5px)}15%{opacity:1;transform:none}70%{opacity:1}100%{opacity:0}}
+
+/* ---------- journey bar ---------- */
+.journey{width:100%;display:grid;gap:8px}
+.jr-row{display:flex;align-items:center;gap:8px}
+.jr-track{position:relative;flex:1;display:flex;gap:4px;height:6px}
+.jr-seg{position:relative;height:100%;border-radius:3px;background:rgba(255,248,239,.2);overflow:hidden}
+.jr-seg i{position:absolute;inset:0 auto 0 0;width:0;background:var(--c);border-radius:3px;transition:width .35s ease-out}
+.jr-kit{position:absolute;top:50%;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;background:#3d63a8;box-shadow:0 0 0 2.5px var(--scarf),0 2px 8px rgba(0,0,0,.4);transition:left .35s ease-out}
+.jr-home{width:20px;height:24px;flex:none;color:var(--gold);filter:drop-shadow(0 0 6px rgba(255,207,122,.6))}
+.jr-labels{display:flex;gap:4px;padding-right:28px;font:600 11px/1.2 var(--display);letter-spacing:.08em;text-transform:uppercase;color:var(--ink-faint)}
+.jr-labels span{min-width:0}
+.jr-labels span.on{color:var(--ink)}
+
+/* ---------- title ---------- */
+.title-screen{position:fixed;z-index:4;left:0;bottom:0;padding-left:max(clamp(20px,6vw,88px),env(safe-area-inset-left,0px));padding-right:max(20px,env(safe-area-inset-right,0px));padding-bottom:calc(clamp(24px,8vh,80px) + env(safe-area-inset-bottom,0px));width:min(600px,100%);display:grid;gap:20px;pointer-events:none}
+.kicker{margin:0;font:600 12px/1 var(--display);letter-spacing:.2em;text-transform:uppercase;color:var(--gold)}
+.game-title{margin:0;font:800 clamp(64px,12vw,124px)/.82 var(--display);letter-spacing:-.045em}
+.game-title span{display:block;color:var(--gold)}
+.story{margin:0;font:italic 400 clamp(18px,2.2vw,22px)/1.4 var(--story);color:var(--ink);max-width:34ch;text-wrap:pretty}
+.controls{margin:0;padding:0;list-style:none;display:grid;gap:8px}
+.controls li{display:flex;align-items:center;gap:12px;color:var(--ink-dim)}
+.controls svg{width:48px;height:34px;flex:none}
+.controls b{color:var(--ink);font-weight:600}
+.start{margin:0;font:700 14px/1 var(--display);letter-spacing:.16em;text-transform:uppercase;color:var(--gold);animation:blink 1.5s ease-in-out infinite}
+@keyframes blink{50%{opacity:.45}}
+
+/* ---------- chapter card ---------- */
+.chapter-card{position:fixed;z-index:4;left:0;right:0;top:24vh;display:grid;justify-items:center;gap:6px;text-align:center;pointer-events:none;padding-inline:max(16px,env(safe-area-inset-left,0px))}
+.chapter-card.go{animation:card 3.6s ease-in-out forwards}
+@keyframes card{0%{opacity:0;transform:translateY(10px)}14%{opacity:1;transform:none}78%{opacity:1}100%{opacity:0;transform:translateY(-6px)}}
+.card-n{font:700 12px/1 var(--display);letter-spacing:.3em;text-transform:uppercase;color:var(--gold)}
+.card-name{margin:0;font:800 clamp(34px,6vw,56px)/1 var(--display);letter-spacing:-.03em;text-wrap:balance}
+.card-line{margin:4px 0 0;font:italic 400 clamp(17px,2vw,20px)/1.35 var(--story);color:var(--ink-dim);max-width:32ch}
+
+/* ---------- results / pause ---------- */
+.center-screen{position:fixed;z-index:5;inset:0;display:grid;place-items:center;padding:calc(90px + env(safe-area-inset-top,0px)) max(20px,env(safe-area-inset-right,0px)) calc(24px + env(safe-area-inset-bottom,0px)) max(20px,env(safe-area-inset-left,0px));overflow:auto;touch-action:pan-y}
+.over-inner{width:min(460px,100%);display:grid;gap:22px;justify-items:center;text-align:center}
+.over-inner .story{font-size:clamp(20px,2.6vw,24px);max-width:28ch}
+.big{display:grid;justify-items:center;gap:2px}
+.big b{font:800 clamp(80px,15vw,120px)/.85 var(--display);letter-spacing:-.04em;font-variant-numeric:tabular-nums}
+.big span{font:600 12px/1 var(--display);letter-spacing:.2em;text-transform:uppercase;color:var(--ink-dim)}
+.badge{font:700 11px/1 var(--display);letter-spacing:.16em;text-transform:uppercase;color:var(--night);background:var(--gold);border-radius:999px;padding:6px 10px;text-shadow:none}
+.facts{margin:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;width:100%}
+.facts div{display:grid;gap:4px}
+.facts dt{font:600 11px/1 var(--display);letter-spacing:.16em;text-transform:uppercase;color:var(--ink-faint)}
+.facts dd{margin:0;font:700 22px/1 var(--display);font-variant-numeric:tabular-nums}
+.actions{display:grid;justify-items:center;gap:10px}
+.primary{font:800 16px/1 var(--display);letter-spacing:.06em;text-transform:uppercase;color:var(--night);background:var(--gold);border:0;border-radius:999px;padding:16px 30px;cursor:pointer;box-shadow:0 12px 30px -12px rgba(255,207,122,.8);text-shadow:none}
+.primary:hover{filter:brightness(1.06)}
+.hint{color:var(--ink-faint);font-size:13px}
+#pause{pointer-events:none}
+.pause-inner{display:grid;gap:10px;justify-items:center;text-align:center}
+.pause-inner h2{margin:0;font:800 48px/1 var(--display);letter-spacing:-.03em}
+
+@media (prefers-reduced-motion:reduce){.score.pop,.start,.toast.go,.edge.go{animation:none}.chapter-card.go{animation-duration:.01s;animation-delay:0s}.jr-seg i,.jr-kit{transition:none}}
+</style>
+</head>
+<body>
+
+<div id="stage"></div>
+<div class="scrim" id="scrimTitle"></div>
+<div class="scrim" id="scrimDim" hidden></div>
+<div class="edge l" id="edgeL"></div>
+<div class="edge r" id="edgeR"></div>
+
+<header class="hud">
+  <div class="hud-center" id="hudCenter" hidden>
+    <div class="score" id="score" aria-live="polite">0</div>
+    <div class="journey" id="jHud"></div>
+    <div class="now" id="chapterNow">Chapter I · The Sea Arches</div>
+    <div class="toast" id="toast"></div>
+  </div>
+  <div class="tools ui">
+    <button class="icon-btn" id="pauseBtn" type="button" aria-label="Pause"></button>
+    <button class="icon-btn" id="muteBtn" type="button" aria-label="Mute sound"></button>
+  </div>
+</header>
+
+<section class="title-screen" id="title">
+  <p class="kicker" id="kicker">A short flight in three chapters</p>
+  <h1 class="game-title">Swift <span>Home</span></h1>
+  <p class="story">A storm scattered the flock. Kit, the youngest swift, has to reach the lighthouse before dark.</p>
+  <div class="journey" id="jTitle"></div>
+  <ul class="controls">
+    <li><span data-icon="L"></span><span><b>Click the left side</b> to beat the left wing. Kit drifts right.</span></li>
+    <li><span data-icon="R"></span><span><b>Click the right side</b> to beat the right wing. Kit drifts left.</span></li>
+    <li><span data-icon="B"></span><span><b>Alternate sides</b> to climb straight.</span></li>
+  </ul>
+  <p class="start" id="startPrompt">Loading the coast…</p>
+</section>
+
+<section class="chapter-card" id="card" hidden>
+  <span class="card-n" id="cardN"></span>
+  <h2 class="card-name" id="cardName"></h2>
+  <p class="card-line" id="cardLine"></p>
+</section>
+
+<section class="center-screen ui" id="over" hidden>
+  <div class="over-inner">
+    <p class="story" id="overLine"></p>
+    <div class="big"><b id="oScore">0</b><span>windows</span></div>
+    <span class="badge" id="newBest" hidden>New best</span>
+    <div class="journey" id="jOver"></div>
+    <dl class="facts">
+      <div><dt>Best</dt><dd id="oBest">0</dd></div>
+      <div><dt>Wingbeats</dt><dd id="oBeats">0</dd></div>
+      <div><dt>Distance</dt><dd id="oDist">0 m</dd></div>
+    </dl>
+    <div class="actions">
+      <button class="primary" id="againBtn" type="button">Fly again</button>
+    </div>
+  </div>
+</section>
+
+<section class="center-screen" id="pause" hidden>
+  <div class="pause-inner">
+    <h2>Paused</h2>
+    <p class="story">Click anywhere to keep flying.</p>
+  </div>
+</section>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+<script src="assets.js"></script>
+<script>
+(function(){
+  const $ = id => document.getElementById(id);
+  const store = {
+    get(k){ try { return localStorage.getItem(k); } catch(e){ return null; } },
+    set(k,v){ try { localStorage.setItem(k,v); } catch(e){} }
+  };
+  const rand = (a,b) => a + Math.random()*(b-a);
+  const clamp = (v,a,b) => Math.max(a, Math.min(b, v));
+  const lerp = (a,b,t) => a + (b-a)*t;
+  const reduceMotion = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  // ---------------------------------------------------------------- story
+  const HOME_AT = 34;
+  const CH = [
+    { n:'Chapter I', name:'The Sea Arches', line:'The flock always follows the old arches along the cliffs.', from:0, to:10,
+      gate:'gate_rock', prop:'sea_stack', fail:'under the sea arches',
+      env:{ top:'#5a8fc2', hor:'#f8cb9c', fog:'#f2c59e', water:'#3f9098', cloud:'#fff3e6', hemiSky:'#fff1df', hemiGround:'#5a6f78', hemiI:1.05, dirC:'#ffe2b8', dirI:1.05, sun:'#fff2cc', stars:0, beam:0, near:45, far:200 } },
+    { n:'Chapter II', name:'The Drowned Town', line:'Bells still ring under the water here. Thread the old windows.', from:10, to:22,
+      gate:'gate_ruin', prop:'ruin_tower', fail:'over the drowned town',
+      env:{ top:'#3a4f88', hor:'#f0916f', fog:'#d98d78', water:'#2f6678', cloud:'#ffcdb8', hemiSky:'#ffd9c8', hemiGround:'#3b4660', hemiI:0.95, dirC:'#ffb48a', dirI:0.95, sun:'#ffb07e', stars:0.12, beam:0, near:40, far:180 } },
+    { n:'Chapter III', name:'The Lighthouse Reach', line:'Night is falling. Look for the light through the wrecks.', from:22, to:34,
+      gate:'gate_hull', prop:'mast', fail:'among the wrecks',
+      env:{ top:'#0d1733', hor:'#3e4f88', fog:'#26335f', water:'#1a3450', cloud:'#4d5a8a', hemiSky:'#a6b8ff', hemiGround:'#141a2c', hemiI:0.85, dirC:'#c2d0ff', dirI:0.6, sun:'#eef2ff', stars:1, beam:1, near:30, far:160 } }
+  ];
+  const chapterForGate = n => n <= 10 ? 0 : n <= 22 ? 1 : 2;
+  const chapterForScore = s => s < 10 ? 0 : s < 22 ? 1 : 2;
+
+  // ---------------------------------------------------------------- icons + journey bars
+  function birdIcon(mode){
+    const on = 'var(--gold)', off = 'var(--ink-dim)';
+    const L = mode === 'L' || mode === 'B', R = mode === 'R' || mode === 'B';
+    const lw = L ? 'M33 29 Q22 33 9 44' : 'M33 28 Q22 20 9 19';
+    const rw = R ? 'M47 29 Q58 33 71 44' : 'M47 28 Q58 20 71 19';
+    const arrow = mode === 'L' ? 'M28 54 H52 M46 49 L52 54 L46 59' : mode === 'R' ? 'M52 54 H28 M34 49 L28 54 L34 59' : '';
+    return '<svg viewBox="0 0 80 62" aria-hidden="true">' +
+      '<path d="' + lw + '" stroke="' + (L ? on : off) + '" stroke-width="5" stroke-linecap="round" fill="none"/>' +
+      '<path d="' + rw + '" stroke="' + (R ? on : off) + '" stroke-width="5" stroke-linecap="round" fill="none"/>' +
+      '<path d="M40 34 L35 45 M40 34 L45 45" stroke="var(--ink)" stroke-width="2.5" stroke-linecap="round"/>' +
+      '<ellipse cx="40" cy="28" rx="7.5" ry="7" fill="var(--ink)"/>' +
+      '<path d="M33.5 30 Q40 35 46.5 30" stroke="var(--scarf)" stroke-width="3" fill="none" stroke-linecap="round"/>' +
+      (arrow ? '<path d="' + arrow + '" stroke="var(--gold)" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round" opacity=".9"/>' : '') +
+      (mode === 'B' ? '<path d="M40 60 V48 M35 53 L40 48 L45 53" stroke="var(--gold)" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>' : '') +
+      '</svg>';
+  }
+  document.querySelectorAll('[data-icon]').forEach(el => { el.innerHTML = birdIcon(el.dataset.icon); });
+
+  const HOME_SVG = '<svg class="jr-home" viewBox="0 0 20 24" aria-hidden="true"><path d="M7 22 L8.2 9 H11.8 L13 22 Z" fill="currentColor"/><rect x="7.4" y="5" width="5.2" height="3.4" rx=".6" fill="currentColor"/><path d="M6.5 5 L10 1.5 L13.5 5 Z" fill="currentColor"/><path d="M2 6.7 H5.5 M14.5 6.7 H18" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" opacity=".7"/></svg>';
+  const journeys = [];
+  function makeJourney(el, labels){
+    const segs = CH.map((c, i) => '<span class="jr-seg" style="flex:' + (c.to - c.from) + ';--c:var(--c' + (i+1) + ')"><i></i></span>').join('');
+    el.innerHTML = '<div class="jr-row"><div class="jr-track">' + segs + '<span class="jr-kit"></span></div>' + HOME_SVG + '</div>' +
+      (labels ? '<div class="jr-labels">' + CH.map(c => '<span style="flex:' + (c.to - c.from) + '">' + c.name.replace('The ', '') + '</span>').join('') + '</div>' : '');
+    const j = { fills: [...el.querySelectorAll('.jr-seg i')], kit: el.querySelector('.jr-kit'), labels: [...el.querySelectorAll('.jr-labels span')] };
+    journeys.push(j);
+    return j;
+  }
+  const jHud = makeJourney($('jHud'), false), jTitle = makeJourney($('jTitle'), true), jOver = makeJourney($('jOver'), true);
+  function paintJourney(j, s){
+    CH.forEach((c, i) => { j.fills[i].style.width = (clamp((s - c.from)/(c.to - c.from), 0, 1)*100) + '%'; });
+    j.kit.style.left = (Math.min(s, HOME_AT)/HOME_AT*100) + '%';
+    const ci = chapterForScore(s);
+    j.labels.forEach((l, i) => l.classList.toggle('on', i === ci));
+  }
+  journeys.forEach(j => paintJourney(j, 0));
+
+  const ICON_PAUSE = '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1.2"/><rect x="14" y="5" width="4" height="14" rx="1.2"/></svg>';
+  const ICON_PLAY = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5z"/></svg>';
+  const ICON_SOUND = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9z" fill="currentColor"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg>';
+  const ICON_MUTED = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9z" fill="currentColor"/><path d="M17 9l5 6M22 9l-5 6"/></svg>';
+
+  if (!window.THREE || !THREE.GLTFLoader || !window.SWIFT_ASSETS){
+    $('startPrompt').textContent = 'The game files did not load. Keep assets.js next to this page, check your connection and reload.';
+    $('startPrompt').style.animation = 'none';
+    return;
+  }
+
+  // ---------------------------------------------------------------- daily course
+  function mulberry32(a){ return function(){ a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+  function hashStr(s){ let h = 2166136261; for (let i=0;i<s.length;i++){ h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+  const today = new Date();
+  const dateKey = today.getFullYear() + '-' + String(today.getMonth()+1).padStart(2,'0') + '-' + String(today.getDate()).padStart(2,'0');
+  $('kicker').textContent = 'Today’s flight · ' + today.toLocaleDateString(undefined, { month:'long', day:'numeric' });
+  let crng = Math.random;
+  const crand = (a,b) => a + crng()*(b-a);
+
+  // ---------------------------------------------------------------- tuning
+  const CFG = {
+    gravity: 21, flapUp: 7.2, sidePush: 5.2, drag: 2.6, maxVx: 9, maxVy: 10.5,
+    speed0: 13, speedMax: 22, gap: 26, firstZ: -34,
+    xMax: 6.2, yMin: 0.35, yMax: 10.6, birdR: 0.5, ceiling: 15
+  };
+
+  // ---------------------------------------------------------------- renderer / scene
+  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.outputEncoding = THREE.sRGBEncoding;
+  renderer.localClippingEnabled = true;
+  $('stage').appendChild(renderer.domElement);
+  const scene = new THREE.Scene();
+  scene.fog = new THREE.Fog(0xffffff, 45, 200);
+  const camera = new THREE.PerspectiveCamera(62, 1, 0.1, 1100);
+  const hemi = new THREE.HemisphereLight(0xffffff, 0x444444, 1);
+  scene.add(hemi);
+  const dir = new THREE.DirectionalLight(0xffffff, 1);
+  dir.position.set(-3, 6, 4);
+  scene.add(dir);
+  const lc = hex => new THREE.Color(hex).convertSRGBToLinear();
+
+  const skyMat = new THREE.ShaderMaterial({
+    uniforms: { top: { value: new THREE.Color() }, bottom: { value: new THREE.Color() } },
+    vertexShader: 'varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+    fragmentShader: 'uniform vec3 top; uniform vec3 bottom; varying vec3 vP; void main(){ float h = clamp(vP.y*1.6+0.05,0.0,1.0); gl_FragColor = vec4(mix(bottom, top, pow(h,0.62)),1.0); }',
+    side: THREE.BackSide, depthWrite: false, fog: false
+  });
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(440, 24, 16), skyMat);
+  scene.add(sky);
+  const sunMat = new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false });
+  const sun = new THREE.Mesh(new THREE.SphereGeometry(16, 24, 16), sunMat);
+  scene.add(sun);
+
+  const starGeo = new THREE.BufferGeometry();
+  { const a = []; for (let i=0;i<500;i++){ const th = Math.random()*Math.PI*2, ph = Math.acos(rand(0.08, 1)); a.push(Math.cos(th)*Math.sin(ph)*400, Math.cos(ph)*400, Math.sin(th)*Math.sin(ph)*400); } starGeo.setAttribute('position', new THREE.Float32BufferAttribute(a, 3)); }
+  const starMat = new THREE.PointsMaterial({ color: 0xffffff, size: 2, sizeAttenuation: false, transparent: true, opacity: 0, fog: false, depthWrite: false });
+  const stars = new THREE.Points(starGeo, starMat);
+  scene.add(stars);
+
+  const waterGeo = new THREE.PlaneGeometry(280, 440, 56, 88);
+  waterGeo.rotateX(-Math.PI/2);
+  { const p = waterGeo.attributes.position; for (let i=0;i<p.count;i++) p.setY(i, Math.random()*0.35 - 0.2); waterGeo.computeVertexNormals(); }
+  const waterMat = new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true });
+  const water = new THREE.Mesh(waterGeo, waterMat);
+  scene.add(water);
+
+  const shadow = new THREE.Mesh(new THREE.CircleGeometry(1, 24), new THREE.MeshBasicMaterial({ color: 0x0b1a28, transparent: true, opacity: 0.3, depthWrite: false }));
+  shadow.rotation.x = -Math.PI/2;
+  scene.add(shadow);
+
+  const cloudGeo = new THREE.IcosahedronGeometry(1, 0);
+  const cloudMat = new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true, emissive: 0x2a2030 });
+  const CLOUD_SPAN = 380, clouds = [];
+  for (let i=0;i<16;i++){
+    const g = new THREE.Group();
+    const n = 3 + (Math.random()*3 | 0);
+    for (let k=0;k<n;k++){
+      const m = new THREE.Mesh(cloudGeo, cloudMat);
+      m.position.set(k*2.6 - n*1.3, rand(-0.6,0.6), rand(-1,1));
+      m.scale.setScalar(rand(1.8,3.4));
+      g.add(m);
+    }
+    g.position.set((Math.random() < 0.5 ? -1 : 1)*rand(24,75), rand(17,36), -i*(CLOUD_SPAN/16));
+    scene.add(g); clouds.push(g);
+  }
+
+  // environment blending between chapters
+  const ENV_COLORS = ['top','hor','fog','water','cloud','hemiSky','hemiGround','dirC','sun'];
+  const ENV_NUMS = ['hemiI','dirI','stars','beam','near','far'];
+  const envOf = e => { const o = {}; ENV_COLORS.forEach(k => o[k] = new THREE.Color(e[k])); ENV_NUMS.forEach(k => o[k] = e[k]); return o; };
+  const ENVS = CH.map(c => envOf(c.env));
+  const env = envOf(CH[0].env);
+  let envTarget = 0;
+  const tmpC = new THREE.Color();
+  function applyEnv(){
+    skyMat.uniforms.top.value.copy(env.top);
+    skyMat.uniforms.bottom.value.copy(env.hor);
+    scene.fog.color.copy(env.fog).convertSRGBToLinear();
+    scene.fog.near = env.near; scene.fog.far = env.far;
+    waterMat.color.copy(env.water).convertSRGBToLinear();
+    cloudMat.color.copy(env.cloud).convertSRGBToLinear();
+    hemi.color.copy(env.hemiSky).convertSRGBToLinear();
+    hemi.groundColor.copy(env.hemiGround).convertSRGBToLinear();
+    hemi.intensity = env.hemiI;
+    dir.color.copy(env.dirC).convertSRGBToLinear();
+    dir.intensity = env.dirI;
+    sunMat.color.copy(env.sun).convertSRGBToLinear();
+    sun.scale.setScalar(lerp(1, 0.55, env.stars));
+    starMat.opacity = env.stars;
+    beamMat.opacity = env.beam*0.12;
+    lampGlow.material.opacity = 0.25 + env.beam*0.6;
+  }
+  function blendEnv(dt){
+    const t = ENVS[envTarget], k = 1 - Math.exp(-dt*0.6);
+    ENV_COLORS.forEach(key => env[key].lerp(t[key], k));
+    ENV_NUMS.forEach(key => { env[key] += (t[key] - env[key])*k; });
+    applyEnv();
+  }
+
+  // lighthouse beam (created now, attached once the model loads)
+  const beamGeo = new THREE.CylinderGeometry(7, 0.5, 150, 20, 1, true);
+  beamGeo.translate(0, 75, 0); beamGeo.rotateZ(-Math.PI/2);
+  const beamMat = new THREE.MeshBasicMaterial({ color: 0xffe2a0, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
+  const beam = new THREE.Group();
+  beam.add(new THREE.Mesh(beamGeo, beamMat));
+  const beam2 = new THREE.Mesh(beamGeo, beamMat); beam2.rotation.y = Math.PI; beam.add(beam2);
+  const lampGlow = new THREE.Mesh(new THREE.SphereGeometry(3.2, 16, 12), new THREE.MeshBasicMaterial({ color: 0xffd98a, transparent: true, opacity: 0.3, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+  beam.add(lampGlow);
+  applyEnv();
+
+  // ---------------------------------------------------------------- particles
+  const pGeo = new THREE.TetrahedronGeometry(0.09);
+  const pool = [];
+  for (let i=0;i<180;i++){
+    const m = new THREE.Mesh(pGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true }));
+    m.visible = false; scene.add(m);
+    pool.push({ m, v: new THREE.Vector3(), spin: new THREE.Vector3(), life: 0, max: 1, grav: 0 });
+  }
+  function emit(p0, vel, hex, life, scale, grav){
+    const p = pool.find(q => q.life <= 0); if (!p) return;
+    p.m.position.copy(p0); p.v.copy(vel); p.life = p.max = life; p.grav = grav;
+    p.m.material.color.copy(lc(hex)); p.m.scale.setScalar(scale); p.m.visible = true;
+    p.spin.set(rand(-9,9), rand(-9,9), rand(-9,9));
+  }
+  const tmpV = new THREE.Vector3(), tmpV2 = new THREE.Vector3();
+
+  // ---------------------------------------------------------------- audio
+  let ac = null, master = null, noiseBuf = null, muted = store.get('swift-muted') === '1';
+  function initAudio(){
+    if (ac){ if (ac.state === 'suspended') ac.resume(); return; }
+    try {
+      ac = new (window.AudioContext || window.webkitAudioContext)();
+      master = ac.createGain(); master.gain.value = muted ? 0 : 0.5; master.connect(ac.destination);
+      const len = ac.sampleRate*0.4 | 0;
+      noiseBuf = ac.createBuffer(1, len, ac.sampleRate);
+      const d = noiseBuf.getChannelData(0); for (let i=0;i<len;i++) d[i] = Math.random()*2-1;
+    } catch(e){ ac = null; }
+  }
+  function env3(g, t, peak, a, r){ g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t+a); g.gain.exponentialRampToValueAtTime(0.0001, t+a+r); }
+  function whoosh(pan){
+    if (!ac) return;
+    const t = ac.currentTime, s = ac.createBufferSource(); s.buffer = noiseBuf;
+    const f = ac.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 1.1;
+    f.frequency.setValueAtTime(1700, t); f.frequency.exponentialRampToValueAtTime(420, t+0.2);
+    const g = ac.createGain(); env3(g, t, 0.32, 0.015, 0.2);
+    s.connect(f); f.connect(g);
+    let out = g;
+    if (ac.createStereoPanner){ const p = ac.createStereoPanner(); p.pan.value = pan; g.connect(p); out = p; }
+    out.connect(master); s.start(t); s.stop(t+0.28);
+  }
+  function note(freq, at, dur, peak, type){
+    const o = ac.createOscillator(); o.type = type || 'triangle'; o.frequency.value = freq;
+    const g = ac.createGain(); env3(g, at, peak, 0.01, dur);
+    o.connect(g); g.connect(master); o.start(at); o.stop(at + dur + 0.05);
+  }
+  const SCALE = [0,2,4,7,9];
+  function chime(n, bright){
+    if (!ac) return;
+    const semi = SCALE[n%5] + 12*Math.floor((n%10)/5) + (bright ? 12 : 0);
+    note(523.25*Math.pow(2, semi/12), ac.currentTime, 0.4, 0.22);
+  }
+  function fanfare(){
+    if (!ac) return;
+    const t = ac.currentTime;
+    [0,4,7,12].forEach((s, i) => note(392*Math.pow(2, s/12), t + i*0.11, 0.6, 0.2));
+  }
+  function thud(){
+    if (!ac) return;
+    const t = ac.currentTime;
+    const o = ac.createOscillator(); o.type = 'sine';
+    o.frequency.setValueAtTime(170, t); o.frequency.exponentialRampToValueAtTime(40, t+0.4);
+    const g = ac.createGain(); env3(g, t, 0.6, 0.01, 0.45);
+    o.connect(g); g.connect(master); o.start(t); o.stop(t+0.5);
+  }
+
+  // ---------------------------------------------------------------- HUD helpers
+  const scoreEl = $('score'), muteBtn = $('muteBtn'), pauseBtn = $('pauseBtn');
+  function paintMute(){ muteBtn.innerHTML = muted ? ICON_MUTED : ICON_SOUND; muteBtn.setAttribute('aria-label', muted ? 'Turn sound on' : 'Mute sound'); }
+  function toggleMute(){ muted = !muted; store.set('swift-muted', muted ? '1' : '0'); paintMute(); if (master) master.gain.value = muted ? 0 : 0.5; }
+  function paintPause(){ const p = state === 'paused'; pauseBtn.innerHTML = p ? ICON_PLAY : ICON_PAUSE; pauseBtn.setAttribute('aria-label', p ? 'Resume' : 'Pause'); }
+  function restart(el, cls){ el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); }
+  function toast(text){ const t = $('toast'); t.textContent = text; restart(t, 'go'); }
+  let cardTimer = 0;
+  function showCard(n, name, line){
+    $('cardN').textContent = n; $('cardName').textContent = name; $('cardLine').textContent = line;
+    const c = $('card'); c.hidden = false; restart(c, 'go');
+    clearTimeout(cardTimer); cardTimer = setTimeout(() => { c.hidden = true; }, 3700);
+  }
+  function screen(name){
+    $('title').hidden = name !== 'title';
+    $('scrimTitle').hidden = name !== 'title';
+    $('over').hidden = name !== 'over';
+    $('pause').hidden = name !== 'pause';
+    $('scrimDim').hidden = !(name === 'over' || name === 'pause');
+    $('hudCenter').hidden = name === 'title' || name === 'over';
+  }
+
+  // ---------------------------------------------------------------- game objects (filled after load)
+  let A = null, kitRig = null, wingL = null, wingR = null, scarfTail = null, lighthouse = null, flock = [];
+  const activeGates = [], gatePool = { gate_rock: [], gate_ruin: [], gate_hull: [] };
+  const slots = [];
+  const SLOT_N = 14, SLOT_STEP = 17, SLOT_SPAN = SLOT_N*SLOT_STEP;
+  const ceilPlane = new THREE.Plane(new THREE.Vector3(0, -1, 0), CFG.ceiling);
+  const homeZ = CFG.firstZ - (HOME_AT - 1)*CFG.gap - 20;
+
+  const aim = new THREE.Mesh(new THREE.RingGeometry(0.28, 0.4, 32), new THREE.MeshBasicMaterial({ color: 0x8fe3b0, transparent: true, opacity: 0.9, fog: false }));
+  aim.add(new THREE.Mesh(new THREE.CircleGeometry(0.07, 12), aim.material));
+  aim.visible = false;
+  scene.add(aim);
+
+  function setupAssets(assets){
+    A = assets;
+    // Kit
+    kitRig = new THREE.Group();
+    const kit = A.bird;
+    kit.scale.setScalar(0.78);
+    kitRig.add(kit);
+    scene.add(kitRig);
+    wingL = kit.getObjectByName('wing_L'); wingR = kit.getObjectByName('wing_R'); scarfTail = kit.getObjectByName('scarf_tail');
+    // gates: clip everything above the ceiling so the sky stays open above the walls
+    ['gate_rock','gate_ruin','gate_hull'].forEach(k => A[k].traverse(o => { if (o.isMesh){ o.material.clippingPlanes = [ceilPlane]; } }));
+    // lighthouse + beam + the waiting flock
+    lighthouse = A.lighthouse;
+    lighthouse.traverse(o => { if (o.isMesh) o.material.fog = false; });
+    lighthouse.scale.setScalar(1.7);
+    lighthouse.position.set(-17, -1.2, homeZ);
+    scene.add(lighthouse);
+    beam.position.set(-17, -1.2 + 18.3*1.7, homeZ);
+    scene.add(beam);
+    for (let i=0;i<7;i++){
+      const b = A.bird.clone();
+      b.getObjectByName('scarf').visible = false;
+      b.getObjectByName('scarf_tail').visible = false;
+      b.scale.setScalar(0.9);
+      b.traverse(o => { if (o.isMesh){ o.material = o.material.clone(); o.material.fog = false; } });
+      scene.add(b);
+      flock.push({ b, wl: b.getObjectByName('wing_L'), wr: b.getObjectByName('wing_R'), a: i/7*Math.PI*2, r: rand(5,9), h: rand(26,36), sp: rand(0.5,0.8), ph: rand(0,6) });
+    }
+    // side scenery slots: each holds one of each prop, shows the one for that stretch of coast
+    for (const side of [-1, 1]) for (let i=0;i<SLOT_N;i++){
+      const s = { side, z: 0, objs: {} };
+      ['sea_stack','ruin_tower','mast'].forEach(k => { const o = A[k].clone(); o.visible = false; scene.add(o); s.objs[k] = o; });
+      slots.push(s);
+    }
+  }
+
+  function chapterForZ(z){ return chapterForGate(Math.max(1, Math.round((CFG.firstZ - z)/CFG.gap) + 1)); }
+  function placeSlot(s, z){
+    s.z = z;
+    const type = CH[chapterForZ(z)].prop;
+    for (const k in s.objs){
+      const o = s.objs[k];
+      o.visible = k === type;
+      if (!o.visible) continue;
+      const far = Math.random() < 0.35;
+      o.position.set(s.side*rand(far ? 20 : 12.5, far ? 30 : 17), type === 'mast' ? rand(-2,-0.5) : rand(-1.5,-0.5), z);
+      o.rotation.set(type === 'mast' ? rand(-0.15,0.15) : 0, rand(0, Math.PI*2), type === 'mast' ? rand(-0.2,0.2) : 0);
+      o.scale.setScalar(rand(0.85, 1.35));
+    }
+  }
+
+  // ---------------------------------------------------------------- gates
+  let farZ = 0, gateN = 0, lastHole = { hx: 0, hy: 5.5 };
+  function takeGate(type){
+    let o = gatePool[type].find(g => !g.visible);
+    if (!o){ o = A[type].clone(); scene.add(o); gatePool[type].push(o); }
+    o.visible = true;
+    return o;
+  }
+  function spawnGate(){
+    gateN++;
+    farZ -= CFG.gap;
+    const k = Math.min(1, (gateN-1)/34);
+    const r = lerp(2.65, 1.9, k);
+    const ylo = r + 0.7, yhi = CFG.yMax - r*0.9;
+    let hx, hy;
+    if (gateN === 1){ hx = crand(-1.2,1.2); hy = crand(4.5,6); }
+    else {
+      hx = clamp(lastHole.hx + crand(-4.2,4.2), -4.4, 4.4);
+      hy = clamp(lastHole.hy + crand(-3,3), ylo, yhi);
+    }
+    const ampRoll = crand(0.35, lerp(0.5, 1.0, k)), phase = crand(0, 6.28);
+    lastHole = { hx, hy };
+    const type = CH[chapterForGate(gateN)].gate;
+    const o = takeGate(type);
+    o.position.set(hx, hy, farZ);
+    o.scale.setScalar(r);
+    o.rotation.set(0, 0, crand(-0.25, 0.25));
+    activeGates.push({ o, type, n: gateN, z: farZ, hx, hy, r, amp: gateN > 13 ? ampRoll : 0, phase, passed: false, cy: hy });
+  }
+  function clearGates(){ activeGates.forEach(g => { g.o.visible = false; }); activeGates.length = 0; }
+
+  // ---------------------------------------------------------------- state
+  const pos = new THREE.Vector3(0, 5.5, 0), vel = new THREE.Vector3();
+  let state = 'loading', score = 0, beats = 0, speed = CFG.speed0, deadT = 0, shake = 0, splashed = false, hitWall = false, cleanStreak = 0;
+  let time = 0, autoT = 0, autoSide = 1, roll = 0, pitch = 0, yaw = 0, curChapter = 0, homeReached = false;
+  const wing = { L: 0, R: 0 };
+  const FLAP_DUR = 0.3;
+  let best = parseInt(store.get('swift-best') || '0', 10) || 0;
+
+  function reset(){
+    crng = mulberry32(hashStr('swift-' + dateKey));
+    score = 0; beats = 0; speed = CFG.speed0; deadT = 0; splashed = false; hitWall = false; cleanStreak = 0;
+    curChapter = 0; envTarget = 0; homeReached = false;
+    pos.set(0, 5.5, 0); vel.set(0, 0, 0); roll = pitch = yaw = 0;
+    clearGates(); farZ = CFG.firstZ + CFG.gap; gateN = 0; lastHole = { hx: 0, hy: 5.5 };
+    for (let i=0;i<7;i++) spawnGate();
+    slots.forEach((s, i) => placeSlot(s, 12 - (i % SLOT_N)*SLOT_STEP - (s.side > 0 ? SLOT_STEP/2 : 0)));
+    scoreEl.textContent = '0';
+    $('chapterNow').textContent = CH[0].n + ' · ' + CH[0].name;
+    journeys.forEach(j => paintJourney(j, 0));
+  }
+
+  function flap(side){
+    if (side < 0) wing.L = FLAP_DUR; else wing.R = FLAP_DUR;
+    beats++;
+    vel.x = clamp(vel.x - side*CFG.sidePush, -CFG.maxVx, CFG.maxVx);
+    vel.y = Math.min(Math.max(vel.y, 0)*0.3 + CFG.flapUp, CFG.maxVy);
+    whoosh(side*0.6);
+    restart(side < 0 ? $('edgeL') : $('edgeR'), 'go');
+    const w = side < 0 ? wingL : wingR;
+    w.updateMatrixWorld(true);
+    for (let i=0;i<3;i++){
+      w.localToWorld(tmpV.set(side*rand(1.0,1.8), 0, rand(-0.2,0.3)));
+      emit(tmpV, tmpV2.set(side*rand(0.3,1.6), rand(-2.2,-0.6), rand(1,3.5)), i ? '#f4e9d8' : '#3d63a8', 0.6, rand(0.7,1.1), 1.5);
+    }
+  }
+
+  function begin(){
+    screen('play'); state = 'play'; paintPause();
+    showCard(CH[0].n, CH[0].name, CH[0].line);
+  }
+  function input(side){
+    if (state === 'loading') return;
+    initAudio();
+    if (state === 'paused'){ resume(); return; }
+    if (state === 'dead') return;
+    if (state === 'ready') begin();
+    if (side === 0){ flap(-1); flap(1); } else flap(side);
+  }
+  function pause(){ if (state !== 'play') return; state = 'paused'; screen('pause'); paintPause(); }
+  function resume(){ if (state !== 'paused') return; state = 'play'; screen('play'); paintPause(); }
+
+  function crash(intoWall){
+    if (state !== 'play') return;
+    state = 'dead'; deadT = 0; shake = reduceMotion ? 0 : 0.5; hitWall = intoWall;
+    thud();
+    for (let i=0;i<26;i++) emit(pos, tmpV2.set(rand(-4,4), rand(0,6), rand(-3,4)), ['#3d63a8','#f4e9d8','#e8513a','#2f4a80'][i%4], rand(0.9,1.6), rand(1,1.7), 6);
+    if (intoWall) vel.set(vel.x*0.3, Math.min(vel.y, 2), 0);
+    const prevBest = best;
+    if (score > best){ best = score; store.set('swift-best', String(best)); }
+    let line;
+    if (score >= HOME_AT) line = 'Kit made it home, then flew ' + (score - HOME_AT) + ' more ' + (score - HOME_AT === 1 ? 'window' : 'windows') + ' past the lighthouse.';
+    else {
+      const left = HOME_AT - score;
+      line = 'Kit came down ' + CH[chapterForScore(score)].fail + ', ' + left + (left === 1 ? ' window' : ' windows') + ' from home.';
+    }
+    $('overLine').textContent = line;
+    $('oScore').textContent = score;
+    $('oBest').textContent = best;
+    $('oBeats').textContent = beats;
+    $('oDist').textContent = Math.round(-pos.z) + ' m';
+    $('newBest').hidden = !(score > prevBest && score > 0);
+    paintJourney(jOver, score);
+    paintPause();
+  }
+
+  function passGate(g){
+    g.passed = true; score++;
+    scoreEl.textContent = score; restart(scoreEl, 'pop');
+    paintJourney(jHud, score);
+    const d = Math.hypot(pos.x - g.hx, pos.y - g.cy);
+    const centred = d < g.r*0.3;
+    cleanStreak = centred ? cleanStreak + 1 : 0;
+    if (centred) toast(cleanStreak > 1 ? 'Right through the middle ×' + cleanStreak : 'Right through the middle');
+    chime(score, centred);
+    for (let i=0;i<10;i++){
+      const a = Math.random()*Math.PI*2;
+      emit(tmpV.set(g.hx + Math.cos(a)*g.r*0.95, g.cy + Math.sin(a)*g.r*0.95, g.z), tmpV2.set(Math.cos(a)*2, Math.sin(a)*2 + 1, 2), '#ffcf7a', 0.7, 0.9, 1);
+    }
+    const ch = chapterForScore(score);
+    if (ch !== curChapter){
+      curChapter = ch; envTarget = ch;
+      $('chapterNow').textContent = CH[ch].n + ' · ' + CH[ch].name;
+      showCard(CH[ch].n, CH[ch].name, CH[ch].line);
+      fanfare();
+    }
+    if (score === HOME_AT && !homeReached){
+      homeReached = true;
+      $('chapterNow').textContent = 'Home · bonus flight';
+      showCard('Home', 'The flock saw a red scarf', 'Kit made it to the lighthouse. Keep flying for a record.');
+      fanfare();
+    }
+  }
+
+  // ---------------------------------------------------------------- input
+  // Mouse (or touch) only: the left half of the screen beats the left wing, the right half the right wing.
+  addEventListener('pointerdown', e => {
+    if (e.target.closest && e.target.closest('.ui')) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    input(e.clientX < innerWidth/2 ? -1 : 1);
+  });
+  addEventListener('contextmenu', e => e.preventDefault());
+  muteBtn.addEventListener('click', e => { initAudio(); toggleMute(); e.currentTarget.blur(); });
+  pauseBtn.addEventListener('click', e => { if (state === 'paused') resume(); else pause(); e.currentTarget.blur(); });
+  $('againBtn').addEventListener('click', e => {
+    e.currentTarget.blur();
+    if (state !== 'dead' || deadT < 0.5) return;
+    reset(); state = 'ready'; screen('title');
+  });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
+
+  function resize(){
+    const w = innerWidth, h = innerHeight;
+    renderer.setSize(w, h, false);
+    camera.aspect = w/h;
+    camera.fov = w/h < 0.8 ? 80 : 60;
+    camera.updateProjectionMatrix();
+  }
+  addEventListener('resize', resize);
+  resize();
+
+  // ---------------------------------------------------------------- loop
+  const camTarget = new THREE.Vector3(), lookAt = new THREE.Vector3(), camLook = new THREE.Vector3(0, 5, -10);
+  camera.position.set(0, 6.5, 8);
+  function flapCurve(t){
+    if (t <= 0) return 0;
+    const p = 1 - t/FLAP_DUR;
+    return p < 0.32 ? Math.sin(p/0.32*Math.PI/2) : Math.cos((p-0.32)/0.68*Math.PI/2);
+  }
+
+  function update(dt){
+    time += dt;
+    wing.L = Math.max(0, wing.L - dt); wing.R = Math.max(0, wing.R - dt);
+
+    if (state === 'ready' || state === 'loading'){
+      pos.y = 5.5 + Math.sin(time*2.2)*0.35;
+      autoT += dt;
+      if (autoT > 0.45){ autoT = 0; autoSide *= -1; wing[autoSide < 0 ? 'L' : 'R'] = FLAP_DUR; }
+      roll = Math.sin(time*1.1)*0.14; pitch = Math.sin(time*2.2+1)*0.06; yaw = 0;
+    }
+    else if (state === 'play'){
+      speed = Math.min(CFG.speedMax, CFG.speed0 + score*0.3);
+      vel.y = Math.max(vel.y - CFG.gravity*dt, -15);
+      vel.x *= Math.exp(-CFG.drag*dt);
+      pos.x += vel.x*dt; pos.y += vel.y*dt; pos.z -= speed*dt;
+      if (Math.abs(pos.x) > CFG.xMax){ pos.x = Math.sign(pos.x)*CFG.xMax; vel.x *= -0.25; }
+      if (pos.y > CFG.yMax){ pos.y = CFG.yMax; vel.y = Math.min(vel.y, 0); }
+      roll = lerp(roll, clamp(-vel.x*0.1, -0.8, 0.8), 1 - Math.exp(-10*dt));
+      pitch = lerp(pitch, clamp(vel.y*0.05, -0.55, 0.45), 1 - Math.exp(-10*dt));
+      yaw = lerp(yaw, -vel.x*0.03, 1 - Math.exp(-8*dt));
+      for (const g of activeGates){
+        if (Math.abs(pos.z - g.z) < g.r*0.5 + 0.4){
+          if (Math.hypot(pos.x - g.hx, pos.y - g.cy) > g.r*0.96 - CFG.birdR){
+            pos.z = Math.max(pos.z, g.z + g.r*0.5 + 0.5);
+            crash(true); break;
+          }
+        }
+        if (!g.passed && pos.z < g.z - g.r*0.5 - 0.3) passGate(g);
+      }
+      if (state === 'play' && pos.y < CFG.yMin) crash(false);
+    }
+    else if (state === 'dead'){
+      deadT += dt;
+      if (deadT > 0.8 && $('over').hidden) screen('over');
+      if (!splashed){
+        vel.y -= CFG.gravity*dt;
+        pos.x += vel.x*dt; pos.y += vel.y*dt;
+        if (!hitWall) pos.z -= speed*0.35*dt;
+        roll += dt*6; pitch -= dt*2;
+        if (pos.y < 0.2){
+          splashed = true; pos.y = 0.2; shake = Math.max(shake, reduceMotion ? 0 : 0.2);
+          for (let i=0;i<22;i++) emit(pos, tmpV2.set(rand(-3,3), rand(3,8), rand(-2,2)), '#d8f2f2', rand(0.6,1.1), rand(0.8,1.5), 16);
+        }
+      } else pos.y = 0.2 + Math.sin(time*3)*0.05;
+    }
+
+    // Kit
+    if (kitRig){
+      kitRig.position.copy(pos);
+      kitRig.rotation.set(pitch, yaw, roll);
+      const glide = Math.sin(time*3)*0.05;
+      wingL.rotation.z = -0.34 + 1.25*flapCurve(wing.L) + glide;
+      wingR.rotation.z = 0.34 - 1.25*flapCurve(wing.R) - glide;
+      scarfTail.rotation.z = Math.sin(time*13)*0.3 + vel.x*0.03;
+      scarfTail.rotation.x = 0.1 + Math.sin(time*9)*0.12;
+    }
+    shadow.position.set(pos.x, 0.22, pos.z);
+    const sh = 1 + pos.y*0.05;
+    shadow.scale.set(1.1*sh, 0.7*sh, 1);
+    shadow.material.opacity = clamp(0.36 - pos.y*0.02, 0.1, 0.36) * (1 - env.stars*0.6);
+
+    // gates
+    let next = null;
+    for (let i = activeGates.length - 1; i >= 0; i--){
+      const g = activeGates[i];
+      g.o.position.y = g.hy + (g.amp ? g.amp*Math.sin(time*1.5 + g.phase) : 0);
+      g.cy = g.o.position.y;
+      if (g.z > pos.z + 16 && state === 'play'){ g.o.visible = false; activeGates.splice(i, 1); spawnGate(); continue; }
+      if (!g.passed && (!next || g.z > next.z)) next = g;
+    }
+    if (next && (state === 'play' || state === 'ready')){
+      const dist = pos.z - next.z;
+      aim.visible = true;
+      aim.position.set(pos.x, pos.y, next.z + next.r*0.95);
+      const inside = Math.hypot(pos.x - next.hx, pos.y - next.cy) <= next.r*0.96 - CFG.birdR;
+      aim.material.color.copy(lc(inside ? '#8fe3b0' : '#ff6a4a'));
+      aim.material.opacity = clamp(1.15 - dist/40, 0.25, 0.95);
+      const s = 1 + dist*0.012; aim.scale.set(s, s, 1);
+    } else aim.visible = false;
+
+    // camera
+    camTarget.set(pos.x*0.6, pos.y*0.62 + 3.3, pos.z + 7.2);
+    camera.position.lerp(camTarget, 1 - Math.exp(-6*dt));
+    lookAt.set(pos.x*0.75, pos.y*0.8 + 0.5, pos.z - 10);
+    camLook.lerp(lookAt, 1 - Math.exp(-8*dt));
+    camera.lookAt(camLook);
+    camera.rotateZ(roll*0.12);
+    if (shake > 0){
+      shake = Math.max(0, shake - dt);
+      camera.position.x += rand(-1,1)*shake*0.6;
+      camera.position.y += rand(-1,1)*shake*0.6;
+    }
+
+    // world that follows the camera
+    const cz = camera.position.z;
+    for (const s of slots){
+      if (s.z > cz + 14) placeSlot(s, s.z - SLOT_SPAN);
+      else if (s.z < cz + 14 - SLOT_SPAN) placeSlot(s, s.z + SLOT_SPAN);
+    }
+    for (const c of clouds){
+      while (c.position.z > cz + 20) c.position.z -= CLOUD_SPAN;
+      while (c.position.z < cz + 20 - CLOUD_SPAN) c.position.z += CLOUD_SPAN;
+    }
+    water.position.set(0, 0, Math.round((cz - 180)/5)*5);
+    sky.position.copy(camera.position);
+    stars.position.copy(camera.position);
+    sun.position.set(camera.position.x - 50, camera.position.y + lerp(26, 60, env.stars), camera.position.z - 360);
+
+    // lighthouse beam and the flock circling it
+    beam.rotation.y = time*0.6;
+    for (const f of flock){
+      f.a += dt*f.sp;
+      const x = lighthouse.position.x + Math.cos(f.a)*f.r, z = lighthouse.position.z + Math.sin(f.a)*f.r;
+      f.b.position.set(x, f.h + Math.sin(time*2 + f.ph)*0.8, z);
+      f.b.rotation.set(0, -f.a, 0.35);
+      const fc = Math.max(0, Math.sin(time*9 + f.ph));
+      f.wl.rotation.z = -0.2 + fc*0.9; f.wr.rotation.z = 0.2 - fc*0.9;
+    }
+
+    blendEnv(dt);
+
+    for (const p of pool){
+      if (p.life <= 0) continue;
+      p.life -= dt;
+      if (p.life <= 0){ p.m.visible = false; continue; }
+      p.v.y -= p.grav*dt;
+      p.m.position.addScaledVector(p.v, dt);
+      p.m.rotation.x += p.spin.x*dt; p.m.rotation.y += p.spin.y*dt; p.m.rotation.z += p.spin.z*dt;
+      p.m.material.opacity = p.life/p.max;
+    }
+  }
+
+  paintMute(); paintPause(); screen('title');
+  let last = performance.now();
+  function frame(now){
+    const dt = Math.min(0.033, Math.max(0, (now - last)/1000));
+    last = now;
+    if (state !== 'paused') update(dt);
+    renderer.render(scene, camera);
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+
+  // ---------------------------------------------------------------- load the Blender models
+  const loader = new THREE.GLTFLoader();
+  const names = Object.keys(window.SWIFT_ASSETS);
+  Promise.all(names.map(n => new Promise((res, rej) => loader.load(window.SWIFT_ASSETS[n], g => res([n, g.scene]), undefined, rej))))
+    .then(list => {
+      const assets = {}; list.forEach(([n, s]) => { assets[n] = s; });
+      setupAssets(assets);
+      reset();
+      state = 'ready';
+      $('startPrompt').textContent = 'Click either side to take off';
+      if (best > 0) $('kicker').textContent += ' · Best ' + best;
+    })
+    .catch(err => {
+      console.error(err);
+      $('startPrompt').textContent = 'The models failed to load. Reload the page to try again.';
+      $('startPrompt').style.animation = 'none';
+    });
+})();
+</script>
+</body>
+</html>
