@@ -1,0 +1,1015 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Swift Home Flight Log</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Newsreader:ital,opsz,wght@1,6..72,400;1,6..72,500&display=swap">
+<style>
+:root{
+  /* Layout: a night-sky control room. Header with day + room controls, a KPI strip,
+     charts on the wide left beside live pilots + leaderboard on the right, full-width run log below.
+     Deliberately single dark theme, matching the game's night palette. */
+  --night:#0c1428;
+  --surface:#121c37;
+  --surface-2:#192548;
+  --line:rgba(255,248,239,.10);
+  --grid:rgba(255,248,239,.07);
+  --ink:#fff8ef;
+  --ink-dim:rgba(255,248,239,.74);
+  --ink-faint:rgba(255,248,239,.54);
+  --bar:rgba(255,248,239,.40);
+  --gold:#ffcf7a;
+  --scarf:#e8513a;
+  --good:#7fd6a1;
+  --c1:#efb07c;   /* Sea Arches sandstone */
+  --c2:#e0735a;   /* Drowned Town brick */
+  --c3:#93a9ff;   /* Lighthouse Reach night */
+  --display:"Bricolage Grotesque","Avenir Next","Segoe UI",system-ui,sans-serif;
+  --story:"Newsreader",Georgia,"Times New Roman",serif;
+  --radius:12px;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html{background:var(--night);padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+body{margin:0;min-height:100vh;color:var(--ink);font:15px/1.45 var(--display);
+  background:radial-gradient(1200px 520px at 78% -12%,rgba(147,169,255,.13),rgba(147,169,255,0) 70%),var(--night)}
+:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+button,input,select{font:inherit;color:inherit}
+h1,h2,h3{margin:0;text-wrap:balance}
+p{margin:0}
+
+.wrap{max-width:1380px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+
+/* ---------- header ---------- */
+.top{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:16px 24px;padding-block:28px 18px}
+.brand{display:grid;gap:6px}
+.kicker{font:600 12px/1 var(--display);letter-spacing:.2em;text-transform:uppercase;color:var(--gold)}
+.brand h1{font:800 clamp(34px,4.4vw,52px)/.9 var(--display);letter-spacing:-.04em}
+.brand h1 span{color:var(--gold)}
+.filters{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.datebar{display:flex;align-items:center;gap:4px;padding:4px;border-radius:999px;background:var(--surface);border:1px solid var(--line)}
+.icon-btn{width:34px;height:34px;display:grid;place-items:center;border:0;border-radius:50%;background:transparent;cursor:pointer;color:var(--ink)}
+.icon-btn:hover:not(:disabled){background:var(--surface-2)}
+.icon-btn:disabled{opacity:.3;cursor:default}
+.icon-btn svg{width:18px;height:18px}
+#dateInput{background:transparent;border:0;padding:6px 4px;font-weight:600;font-variant-numeric:tabular-nums;min-width:0;width:9.6em}
+.pill-btn{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:7px 14px;font-weight:600;font-size:14px;cursor:pointer}
+.pill-btn:hover:not(:disabled){background:var(--surface-2)}
+.pill-btn:disabled{opacity:.4;cursor:default}
+.room{display:flex;align-items:center;gap:8px;padding:4px 4px 4px 14px;border-radius:999px;background:var(--surface);border:1px solid var(--line);font-size:13px;color:var(--ink-faint);font-weight:600;letter-spacing:.06em;text-transform:uppercase}
+.room select{background:var(--surface-2);border:0;border-radius:999px;padding:7px 12px;font-weight:600;font-size:14px;letter-spacing:0;text-transform:none;color:var(--ink);max-width:13em}
+#roomCode{background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:7px 14px;width:11em;font-size:14px}
+#roomCode:invalid{border-color:var(--scarf)}
+.status{display:inline-flex;align-items:center;gap:8px;padding:7px 14px;border-radius:999px;font-size:13px;font-weight:600;border:1px solid var(--line);background:var(--surface);white-space:nowrap}
+.status i{width:8px;height:8px;border-radius:50%;background:var(--ink-faint);flex:none}
+.status[data-s="live"] i{background:var(--good);box-shadow:0 0 0 0 rgba(127,214,161,.6);animation:ping 2s infinite}
+.status[data-s="sample"]{border-color:rgba(255,207,122,.5);color:var(--gold)}
+.status[data-s="sample"] i{background:var(--gold)}
+.status[data-s="offline"] i{background:var(--scarf)}
+@keyframes ping{0%{box-shadow:0 0 0 0 rgba(127,214,161,.55)}80%,100%{box-shadow:0 0 0 7px rgba(127,214,161,0)}}
+
+/* journey stripe: the course to scale, 10 + 12 + 12 windows, then home */
+.course{display:flex;gap:3px;height:4px;margin-bottom:18px}
+.course i{border-radius:2px}
+
+/* ---------- setup / sample state ---------- */
+.setup{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);gap:20px 32px;padding:22px 24px;margin-bottom:18px;border-radius:var(--radius);
+  background:repeating-linear-gradient(135deg,rgba(255,207,122,.06) 0 10px,rgba(255,207,122,0) 10px 20px),var(--surface);border:1px solid rgba(255,207,122,.45)}
+.setup h2{font:700 22px/1.15 var(--display);margin-top:8px}
+.setup .why{margin-top:8px;color:var(--ink-dim);max-width:52ch}
+.setup .why code{overflow-wrap:anywhere}
+.setup ol{margin:0;padding:0;list-style:none;display:grid;gap:12px;counter-reset:step}
+.setup li{display:grid;grid-template-columns:28px minmax(0,1fr);gap:12px;align-items:start;counter-increment:step}
+.setup li::before{content:counter(step);width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:var(--gold);color:var(--night);font-weight:800;font-size:14px}
+.setup li b{display:block}
+.setup li span{color:var(--ink-dim)}
+code{font:500 .92em/1.3 ui-monospace,SFMono-Regular,Menlo,monospace;background:rgba(255,248,239,.08);padding:1px 5px;border-radius:4px}
+.setup .retry{margin-top:14px}
+.sample-chip{display:inline-flex;align-items:center;gap:6px;padding:3px 8px;border-radius:6px;font:700 11px/1 var(--display);letter-spacing:.12em;text-transform:uppercase;color:var(--night);background:var(--gold);white-space:nowrap}
+body:not(.is-sample) .sample-chip.auto{display:none}
+
+/* ---------- day line ---------- */
+.dayline{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 14px;margin-bottom:16px}
+.dayline .date{font:700 18px/1.2 var(--display)}
+.dayline .story{font:italic 400 19px/1.35 var(--story);color:var(--ink-dim);text-wrap:pretty}
+
+/* ---------- KPIs ---------- */
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:16px}
+.kpi{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:16px 18px;display:grid;gap:6px;align-content:start;min-width:0}
+.kpi .lab{display:flex;justify-content:space-between;align-items:center;gap:8px;font:600 12px/1 var(--display);letter-spacing:.12em;text-transform:uppercase;color:var(--ink-faint)}
+.kpi .val{font:700 clamp(30px,3.4vw,40px)/1 var(--display);letter-spacing:-.02em;display:flex;align-items:baseline;gap:10px;min-width:0}
+.kpi .val small{font:600 15px/1.2 var(--display);letter-spacing:0;color:var(--ink-dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.kpi .sub{font:italic 400 16px/1.3 var(--story);color:var(--ink-dim)}
+.bump{animation:bump .9s ease-out}
+@keyframes bump{0%{color:var(--gold);transform:translateY(-3px)}100%{transform:none}}
+
+/* ---------- grid + panels ---------- */
+.grid{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:16px;align-items:start;padding-bottom:40px}
+.col{display:grid;gap:16px;min-width:0}
+.span{grid-column:1/-1}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:18px 20px 20px;min-width:0}
+.phead{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:14px}
+.phead .t{display:grid;gap:3px;min-width:0}
+.phead h2{font:700 17px/1.2 var(--display)}
+.phead p{font:italic 400 16px/1.3 var(--story);color:var(--ink-dim)}
+.phead .acts{display:flex;gap:8px;align-items:center;flex:none}
+.view-toggle{border:1px solid var(--line);background:transparent;border-radius:6px;padding:4px 9px;font-size:12px;font-weight:600;cursor:pointer;color:var(--ink-dim)}
+.view-toggle:hover{background:var(--surface-2);color:var(--ink)}
+.chan{font:500 12px/1.3 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--ink-faint);overflow-wrap:anywhere}
+
+/* charts */
+.chart{position:relative;width:100%;min-height:40px}
+.chart svg{display:block;overflow:visible}
+.chart text{font-family:var(--display);font-variant-numeric:tabular-nums}
+.chart .tick{font-size:11px;fill:var(--ink-faint)}
+.chart .xl{font-size:11px;fill:var(--ink-faint)}
+.chart .peak{font-size:12px;font-weight:700;fill:var(--ink)}
+.chart .gridl{stroke:var(--grid);stroke-width:1}
+.chart .base{stroke:var(--line);stroke-width:1}
+.chart .band-l{stroke:var(--line);stroke-width:1}
+.chart .bar{transition:opacity .15s}
+.chart svg[data-h] .bar:not(.on){opacity:.4}
+.chart .hit{cursor:crosshair}
+.empty-note{position:absolute;inset:0;display:grid;place-items:center;font:italic 400 17px/1.3 var(--story);color:var(--ink-faint);pointer-events:none}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:10px;font-size:13px;color:var(--ink-dim)}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend i{width:10px;height:10px;border-radius:3px;flex:none}
+.tip{position:fixed;z-index:20;pointer-events:none;background:var(--surface-2);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:13px;line-height:1.35;box-shadow:0 8px 24px rgba(0,0,0,.35);max-width:240px}
+.tip b{display:block;font-size:14px}
+.tip span{color:var(--ink-dim)}
+
+/* data tables (chart table view + run log) */
+.tbl-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th{font:600 11px/1.2 var(--display);letter-spacing:.12em;text-transform:uppercase;color:var(--ink-faint);text-align:left;padding:0 10px 8px;white-space:nowrap}
+td{padding:9px 10px;border-top:1px solid var(--line);white-space:nowrap}
+th.num,td.num{text-align:right}
+.mini-tbl{max-height:260px;overflow:auto}
+
+/* funnel */
+.funnel{display:grid;gap:12px}
+.f-row{display:grid;grid-template-columns:176px minmax(0,1fr) 7.5em;align-items:center;gap:14px}
+.f-lab{display:grid;gap:1px;min-width:0}
+.f-lab b{font-weight:700;font-size:15px}
+.f-lab small{font-size:12px;color:var(--ink-faint);letter-spacing:.04em}
+.f-track{height:22px;position:relative;border-radius:0 4px 4px 0;background:var(--grid)}
+.f-fill{position:absolute;left:0;top:0;bottom:0;border-radius:0 4px 4px 0;transition:width .5s ease-out}
+.f-val{text-align:right;font-variant-numeric:tabular-nums;display:grid;gap:1px}
+.f-val b{font-size:16px}
+.f-val small{font-size:12px;color:var(--ink-faint)}
+.f-step{font:italic 400 14px/1 var(--story);color:var(--ink-faint);padding-left:190px}
+
+/* live */
+.live-list{list-style:none;margin:0;padding:0;display:grid;gap:2px}
+.live-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:12px;padding:9px 0;border-top:1px solid var(--line)}
+.live-row:first-child{border-top:0}
+.who{display:grid;gap:1px;min-width:0}
+.who b{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.who small{font-size:12.5px;color:var(--ink-faint);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.state{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;padding:4px 8px;border-radius:6px;background:var(--grid);color:var(--ink-dim);width:7.6em;flex:none}
+.state i{width:7px;height:7px;border-radius:50%;background:currentColor;flex:none}
+.state.flying{color:var(--gold);background:rgba(255,207,122,.12)}
+.state.flying i{animation:blink 1.2s ease-in-out infinite}
+.state.down{color:var(--scarf);background:rgba(232,81,58,.12)}
+@keyframes blink{50%{opacity:.25}}
+.live-score{font:700 26px/1 var(--display);font-variant-numeric:tabular-nums;text-align:right;min-width:2ch}
+.live-score.pop{animation:bump .5s ease-out}
+.note{font:italic 400 17px/1.4 var(--story);color:var(--ink-faint);padding:6px 0}
+.note button{margin-top:10px;display:block}
+
+/* leaderboard */
+.board{list-style:none;margin:0;padding:0}
+.lb-row{display:grid;grid-template-columns:2em minmax(0,1fr) 64px 3ch;align-items:center;gap:12px;padding:8px 0;border-top:1px solid var(--line)}
+.lb-row:first-child{border-top:0}
+.rank{font-weight:700;color:var(--ink-faint);font-variant-numeric:tabular-nums;text-align:right}
+.lb-row:first-child .rank{color:var(--gold)}
+.lb-score{font:700 20px/1 var(--display);font-variant-numeric:tabular-nums;text-align:right}
+.trail{display:flex;gap:2px;height:5px}
+.trail i{flex:var(--w);border-radius:2px;background:var(--grid)}
+
+/* run log */
+.reach{display:inline-flex;align-items:center;gap:7px}
+.reach i{width:9px;height:9px;border-radius:50%;flex:none}
+tr.fresh td{animation:fresh 2.6s ease-out both}
+@keyframes fresh{0%{background:rgba(255,207,122,.24);transform:translateY(-4px)}15%{transform:none}100%{background:rgba(255,207,122,0)}}
+.log-foot{margin-top:10px;font-size:13px;color:var(--ink-faint)}
+td.pilot{max-width:14em;overflow:hidden;text-overflow:ellipsis}
+
+footer{padding-block:0 32px;font-size:13px;color:var(--ink-faint)}
+
+@media (max-width:1040px){.grid{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:760px){
+  .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .setup{grid-template-columns:minmax(0,1fr);padding:18px}
+  .f-row{grid-template-columns:minmax(0,1fr) 6.5em;gap:6px 12px}
+  .f-lab{grid-column:1/-1}
+  .f-track{grid-column:1}
+  .f-step{padding-left:0}
+  .hide-sm{display:none}
+  .panel{padding:16px}
+}
+@media (max-width:420px){
+  .top{padding-top:20px}
+  .filters{width:100%}
+  .room{flex:1;justify-content:space-between}
+  .kpi{padding:14px}
+}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation:none!important;transition:none!important}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="brand">
+      <p class="kicker">Flight log</p>
+      <h1>Swift <span>Home</span></h1>
+    </div>
+    <div class="filters">
+      <div class="datebar" role="group" aria-label="Course day">
+        <button class="icon-btn" id="prevDay" type="button" aria-label="Previous day"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.5 4.5 7 10l5.5 5.5"/></svg></button>
+        <input type="date" id="dateInput" aria-label="Course date">
+        <button class="icon-btn" id="nextDay" type="button" aria-label="Next day"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7.5 4.5 13 10l-5.5 5.5"/></svg></button>
+      </div>
+      <button class="pill-btn" id="todayBtn" type="button">Today</button>
+      <label class="room" for="roomSelect">Room <select id="roomSelect"></select></label>
+      <input id="roomCode" type="text" placeholder="room code" pattern="[a-z0-9\-]{1,32}" maxlength="32" autocomplete="off" spellcheck="false" aria-label="Private room code" hidden>
+      <span class="status" id="status" data-s="loading" aria-live="polite"><i></i><b id="statusText">Connecting…</b></span>
+    </div>
+  </header>
+
+  <div class="course" aria-hidden="true">
+    <i style="flex:10;background:var(--c1)"></i><i style="flex:12;background:var(--c2)"></i><i style="flex:12;background:var(--c3)"></i><i style="flex:2;background:var(--gold)"></i>
+  </div>
+
+  <section class="setup" id="setup" hidden aria-labelledby="setupTitle">
+    <div>
+      <span class="sample-chip">Sample data</span>
+      <h2 id="setupTitle">Connect Supabase to see real flights</h2>
+      <p class="why" id="setupWhy">Everything below is made-up sample data so you can judge the layout.</p>
+      <button class="pill-btn retry" id="retryBtn" type="button" hidden>Try again</button>
+    </div>
+    <ol>
+      <li><div><b>Run the schema</b><span>In Supabase, open SQL Editor → New query, paste <code>supabase/schema.sql</code> and run it once.</span></div></li>
+      <li><div><b>Allow anonymous sign-ins</b><span>Authentication → Sign In / Providers → turn on “Allow anonymous sign-ins”, so players can save runs.</span></div></li>
+      <li><div><b>Fill in supabase-config.js</b><span>Paste the Project URL and the anon (publishable) key from Project Settings → API, then reload this page.</span></div></li>
+    </ol>
+  </section>
+
+  <div class="dayline">
+    <span class="date" id="dayDate">—</span>
+    <span class="story" id="dayStory"></span>
+    <span class="sample-chip auto">Sample</span>
+  </div>
+
+  <section class="kpis" aria-label="Day summary">
+    <div class="kpi"><div class="lab">Runs <span class="sample-chip auto">Sample</span></div><div class="val" id="kRuns">—</div><div class="sub" id="kRunsSub">&nbsp;</div></div>
+    <div class="kpi"><div class="lab">Pilots</div><div class="val" id="kPilots">—</div><div class="sub" id="kPilotsSub">&nbsp;</div></div>
+    <div class="kpi"><div class="lab">Best score</div><div class="val" id="kBest">—</div><div class="sub" id="kBestSub">&nbsp;</div></div>
+    <div class="kpi"><div class="lab">Reached home</div><div class="val" id="kHome">—</div><div class="sub" id="kHomeSub">&nbsp;</div></div>
+  </section>
+
+  <main class="grid">
+    <div class="col">
+      <section class="panel" aria-labelledby="hFunnel">
+        <div class="phead"><div class="t"><h2 id="hFunnel">How far the flock got</h2><p>Runs that reached each stretch of the course</p></div><div class="acts"><span class="sample-chip auto">Sample</span></div></div>
+        <div class="funnel" id="funnel"></div>
+      </section>
+
+      <section class="panel" aria-labelledby="hHours">
+        <div class="phead"><div class="t"><h2 id="hHours">Runs per hour</h2><p id="hoursSub">Hour the run finished, your local time</p></div><div class="acts"><span class="sample-chip auto">Sample</span><button class="view-toggle" type="button" data-for="hours" aria-pressed="false">Table</button></div></div>
+        <div class="chart" id="hoursChart"></div>
+        <div class="mini-tbl tbl-wrap" id="hoursTable" hidden></div>
+        <div class="legend" id="hoursLegend"></div>
+      </section>
+
+      <section class="panel" aria-labelledby="hScores">
+        <div class="phead"><div class="t"><h2 id="hScores">Score distribution</h2><p id="scoresSub">Windows flown per run</p></div><div class="acts"><span class="sample-chip auto">Sample</span><button class="view-toggle" type="button" data-for="scores" aria-pressed="false">Table</button></div></div>
+        <div class="chart" id="scoresChart"></div>
+        <div class="mini-tbl tbl-wrap" id="scoresTable" hidden></div>
+        <div class="legend">
+          <span><i style="background:var(--c1)"></i>Sea Arches · 0–9</span>
+          <span><i style="background:var(--c2)"></i>Drowned Town · 10–21</span>
+          <span><i style="background:var(--c3)"></i>Lighthouse Reach · 22–33</span>
+          <span><i style="background:var(--gold)"></i>Home · 34+</span>
+        </div>
+      </section>
+    </div>
+
+    <div class="col">
+      <section class="panel" aria-labelledby="hLive">
+        <div class="phead"><div class="t"><h2 id="hLive">Live now</h2><p id="liveSub">&nbsp;</p></div><div class="acts"><span class="sample-chip auto">Sample</span></div></div>
+        <ul class="live-list" id="liveList"></ul>
+        <div class="note" id="liveNote" hidden></div>
+        <p class="chan" id="liveChan"></p>
+      </section>
+
+      <section class="panel" aria-labelledby="hBoard">
+        <div class="phead"><div class="t"><h2 id="hBoard">Leaderboard</h2><p>Each pilot’s best run of the day</p></div><div class="acts"><span class="sample-chip auto">Sample</span></div></div>
+        <ol class="board" id="board"></ol>
+        <div class="note" id="boardNote" hidden></div>
+      </section>
+    </div>
+
+    <section class="panel span" aria-labelledby="hLog">
+      <div class="phead"><div class="t"><h2 id="hLog">Recent runs</h2><p id="logSub">Newest first</p></div><div class="acts"><span class="sample-chip auto">Sample</span></div></div>
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th>Finished</th><th>Pilot</th><th class="num">Score</th><th>Reached</th><th class="num">Flight</th><th class="num hide-sm">Wingbeats</th><th class="num hide-sm">Distance</th></tr></thead>
+          <tbody id="logBody"></tbody>
+        </table>
+      </div>
+      <div class="note" id="logNote" hidden></div>
+      <p class="log-foot" id="logFoot"></p>
+    </section>
+  </main>
+
+  <footer>Reads <code>public.runs</code> and <code>public.daily_best</code> with the anon key. Live pilots come from the Realtime channel the game flies on.</footer>
+</div>
+
+<div class="tip" id="tip" role="tooltip" hidden></div>
+
+<script src="supabase-config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+(() => {
+  'use strict';
+
+  // ------------------------------------------------------------------ constants
+  const $ = id => document.getElementById(id);
+  const HOME_AT = 34;
+  const STAGES = [
+    { n:1, name:'The Sea Arches',       short:'Sea Arches',       tag:'Chapter I',   span:'Windows 1–10',  color:'var(--c1)' },
+    { n:2, name:'The Drowned Town',     short:'Drowned Town',     tag:'Chapter II',  span:'Windows 11–22', color:'var(--c2)' },
+    { n:3, name:'The Lighthouse Reach', short:'Lighthouse Reach', tag:'Chapter III', span:'Windows 23–34', color:'var(--c3)' },
+    { n:4, name:'Home',                 short:'Home',             tag:'Home',        span:'All 34 windows', color:'var(--gold)' }
+  ];
+  const stageForScore = s => s < 10 ? 1 : s < 22 ? 2 : s < HOME_AT ? 3 : 4;
+  const stageOf = n => STAGES[Math.min(4, Math.max(1, n | 0)) - 1];
+  const nf = new Intl.NumberFormat();
+  const fmt = n => nf.format(n);
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+  const pad = n => String(n).padStart(2, '0');
+  const keyOf = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+  const todayKey = () => keyOf(new Date());
+  const parseKey = k => { const [y, m, d] = k.split('-').map(Number); return new Date(y, m - 1, d); };
+  const shiftKey = (k, n) => { const d = parseKey(k); d.setDate(d.getDate() + n); return keyOf(d); };
+  const validKey = k => /^\d{4}-\d{2}-\d{2}$/.test(k || '') && keyOf(parseKey(k)) === k;
+  const validRoom = r => /^[a-z0-9-]{1,32}$/.test(r || '');
+  const clock = iso => new Date(iso).toLocaleTimeString([], { hour:'2-digit', minute:'2-digit' });
+  const flight = ms => { const s = Math.round(ms / 1000); return Math.floor(s / 60) + ':' + pad(s % 60); };
+  const ago = iso => {
+    const m = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
+    return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : Math.floor(m / 60) + ' h ' + (m % 60) + ' min ago';
+  };
+  const pctText = (a, b) => {
+    if (!b) return '0%';
+    const v = a / b * 100;
+    return (v === 0 || v === 100 || v >= 10 ? Math.round(v) : v.toFixed(1)) + '%';
+  };
+
+  // ------------------------------------------------------------------ state
+  const CFG = window.SWIFT_SUPABASE || {};
+  const params = new URLSearchParams(location.search);
+  const S = {
+    mode: 'live',               // 'live' | 'sample'
+    date: validKey(params.get('date')) && params.get('date') <= todayKey() ? params.get('date') : todayKey(),
+    room: validRoom(params.get('room')) ? params.get('room') : 'public',
+    runs: [],                   // newest first
+    best: [],
+    rooms: [],
+    live: new Map(),            // presence key -> { key, name, state, score, joined_at }
+    fresh: new Map(),           // run id -> time it arrived
+    client: null,
+    runsCh: null, runsChDate: null, runsLive: false,
+    flightCh: null, flightTopic: null,
+    seq: 0,
+    sampleTimer: 0,
+    bestTimer: 0,
+    firstRender: true
+  };
+
+  // ------------------------------------------------------------------ boot: live or sample
+  function goSample(reason, err){
+    S.mode = 'sample';
+    document.body.classList.add('is-sample');
+    $('setup').hidden = false;
+    const why = $('setupWhy');
+    if (reason === 'config') {
+      why.innerHTML = '<code>supabase-config.js</code> has no project URL or anon key yet, so everything below is made-up sample data to show the layout.';
+    } else if (reason === 'lib') {
+      why.textContent = 'The Supabase client library did not load (are you offline?). Everything below is made-up sample data until it does.';
+    } else {
+      const msg = err && (err.message || err.error_description || err.hint || String(err));
+      why.innerHTML = 'Supabase answered with an error: <code>' + esc(msg || 'unknown error') + '</code>. Check the three steps, then try again. Everything below is made-up sample data.';
+    }
+    $('retryBtn').hidden = reason === 'config';
+    teardownRealtime();
+  }
+
+  function boot(){
+    if (!(CFG.url && CFG.anonKey)) return goSample('config');
+    if (!(window.supabase && window.supabase.createClient)) return goSample('lib');
+    try {
+      S.client = window.supabase.createClient(CFG.url, CFG.anonKey, {
+        auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }
+      });
+    } catch (e) { goSample('error', e); }
+  }
+
+  // ------------------------------------------------------------------ queries
+  const RUN_COLS = 'id,user_id,name,room,course_date,score,beats,distance,duration_ms,chapter_reached,created_at';
+
+  async function fetchRuns(date, room){
+    const out = [];
+    for (let page = 0; page < 30; page++) {
+      const { data, error } = await S.client.from('runs').select(RUN_COLS)
+        .eq('course_date', date).eq('room', room)
+        .order('created_at', { ascending:false }).order('id', { ascending:false })
+        .range(out.length, out.length + 999);
+      if (error) throw error;
+      out.push(...data);
+      if (!data.length || data.length < 1000) break;
+    }
+    return out;
+  }
+  async function fetchBest(date, room){
+    const { data, error } = await S.client.from('daily_best')
+      .select('id,user_id,name,score,chapter_reached,duration_ms,created_at')
+      .eq('course_date', date).eq('room', room)
+      .order('score', { ascending:false }).order('created_at', { ascending:true })
+      .limit(10);
+    if (error) throw error;
+    return data;
+  }
+  async function fetchRooms(date){
+    const { data, error } = await S.client.from('runs').select('room').eq('course_date', date).order('room').limit(1000);
+    if (error) throw error;
+    return [...new Set(data.map(r => r.room))];
+  }
+
+  function bestFrom(runs){
+    const by = new Map();
+    for (const r of runs) {
+      const b = by.get(r.user_id);
+      if (!b || r.score > b.score || (r.score === b.score && r.created_at < b.created_at)) by.set(r.user_id, r);
+    }
+    return [...by.values()].sort((a, b) => b.score - a.score || (a.created_at < b.created_at ? -1 : 1));
+  }
+
+  // ------------------------------------------------------------------ load
+  async function load(){
+    const seq = ++S.seq;
+    syncControls();
+    stopSampleLive();
+    if (S.mode === 'sample') {
+      const day = sampleDay(S.date, S.room);
+      S.runs = day.runs; S.best = bestFrom(S.runs).slice(0, 10); S.rooms = day.rooms; S.fresh.clear();
+      setStatus('sample');
+      renderRooms(); renderAll();
+      startSampleLive();
+      return;
+    }
+    setStatus('loading');
+    try {
+      const [runs, best, rooms] = await Promise.all([fetchRuns(S.date, S.room), fetchBest(S.date, S.room), fetchRooms(S.date)]);
+      if (seq !== S.seq) return;
+      S.runs = runs; S.best = best; S.rooms = rooms; S.fresh.clear();
+      renderRooms(); renderAll();
+      subscribeRuns();
+      subscribePresence();
+    } catch (err) {
+      if (seq !== S.seq) return;
+      console.error('[dashboard] query failed', err);
+      goSample('error', err);
+      load();
+    }
+  }
+
+  // ------------------------------------------------------------------ realtime
+  function teardownRealtime(){
+    if (S.client) {
+      if (S.runsCh) S.client.removeChannel(S.runsCh).catch(() => {});
+      if (S.flightCh) S.client.removeChannel(S.flightCh).catch(() => {});
+    }
+    S.runsCh = S.flightCh = null; S.runsChDate = S.flightTopic = null; S.runsLive = false;
+  }
+
+  function subscribeRuns(){
+    if (S.runsCh && S.runsChDate === S.date) { setStatus(S.runsLive ? 'live' : 'loading'); return; }
+    if (S.runsCh) S.client.removeChannel(S.runsCh).catch(() => {});
+    S.runsLive = false; setStatus('loading');
+    const date = S.date;
+    const ch = S.client.channel('dashboard-runs-' + date + '-' + Math.random().toString(36).slice(2, 8))
+      .on('postgres_changes', { event:'INSERT', schema:'public', table:'runs', filter:'course_date=eq.' + date },
+        payload => onInsert(payload.new))
+      .subscribe(status => {
+        if (S.runsCh !== ch) return;
+        if (status === 'SUBSCRIBED') { S.runsLive = true; setStatus('live'); }
+        else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') { S.runsLive = false; setStatus('offline'); }
+      });
+    S.runsCh = ch; S.runsChDate = date;
+  }
+
+  function subscribePresence(){
+    const topic = S.date === todayKey() ? 'flight:' + S.room + ':' + S.date : null;
+    if (S.flightTopic === topic && (S.flightCh || !topic)) { renderLive(); return; }
+    if (S.flightCh) S.client.removeChannel(S.flightCh).catch(() => {});
+    S.flightCh = null; S.flightTopic = topic;
+    S.live.clear(); S.liveError = false;
+    renderLive();
+    if (!topic) return;
+    // Listen only: this client never calls track(), so it never shows up as a pilot.
+    const ch = S.client.channel(topic, { config: { broadcast: { self:false }, presence: { key: 'dashboard-' + Math.random().toString(36).slice(2, 10) } } });
+    ch.on('presence', { event:'sync' }, () => {
+        if (S.flightCh !== ch) return;
+        const next = new Map();
+        for (const [key, metas] of Object.entries(ch.presenceState())) {
+          const m = metas[metas.length - 1] || {};
+          const prev = S.live.get(key);
+          next.set(key, { key, name: m.name || 'A swift', state: m.state || 'title',
+            score: Math.max(Number(m.score) || 0, prev && prev.state === m.state ? prev.score : 0),
+            joined_at: m.joined_at || new Date().toISOString() });
+        }
+        S.live = next; renderLive();
+      })
+      .on('broadcast', { event:'pos' }, ({ payload }) => {
+        if (S.flightCh !== ch || !payload) return;
+        const p = S.live.get(payload.id);
+        if (p && typeof payload.s === 'number' && (payload.s !== p.score || p.state !== 'flying')) {
+          p.score = payload.s; p.state = 'flying'; renderLive(p.key);
+        }
+      })
+      .on('broadcast', { event:'down' }, ({ payload }) => {
+        if (S.flightCh !== ch || !payload) return;
+        const p = S.live.get(payload.id);
+        if (p) { p.state = 'down'; if (typeof payload.score === 'number') p.score = payload.score; renderLive(p.key); }
+      })
+      .subscribe(status => {
+        if (S.flightCh !== ch) return;
+        S.liveError = status === 'CHANNEL_ERROR' || status === 'TIMED_OUT';
+        if (S.liveError) renderLive();
+      });
+    S.flightCh = ch;
+  }
+
+  function onInsert(row){
+    if (!row || row.course_date !== S.date) return;
+    if (!S.rooms.includes(row.room)) { S.rooms.push(row.room); renderRooms(); }
+    if (row.room !== S.room || S.runs.some(r => r.id === row.id)) return;
+    S.runs.unshift(row);
+    S.runs.sort((a, b) => (a.created_at < b.created_at ? 1 : a.created_at > b.created_at ? -1 : b.id - a.id));
+    S.fresh.set(row.id, Date.now());
+    S.best = bestFrom(S.runs).slice(0, 10);
+    renderAll();
+    if (S.mode === 'live') {
+      clearTimeout(S.bestTimer);
+      const seq = S.seq;
+      S.bestTimer = setTimeout(async () => {
+        try { const best = await fetchBest(S.date, S.room); if (seq === S.seq) { S.best = best; renderBoard(); renderKpis(); } }
+        catch (e) { console.warn('[dashboard] leaderboard refresh failed', e); }
+      }, 2500);
+    }
+  }
+
+  // ------------------------------------------------------------------ status + controls
+  function setStatus(s){
+    const el = $('status');
+    el.dataset.s = s;
+    $('statusText').textContent = {
+      live:'Live', loading:'Connecting…', offline:'Live updates paused', sample:'Sample data'
+    }[s] || s;
+  }
+
+  function syncControls(){
+    const t = todayKey();
+    $('dateInput').value = S.date;
+    $('dateInput').max = t;
+    $('nextDay').disabled = S.date >= t;
+    $('todayBtn').disabled = S.date === t;
+    try {
+      const u = new URL(location.href);
+      u.searchParams.set('date', S.date); u.searchParams.set('room', S.room);
+      if (S.date === t) u.searchParams.delete('date');
+      if (S.room === 'public') u.searchParams.delete('room');
+      history.replaceState(null, '', u);
+    } catch (e) { /* file:// may refuse; the page works without it */ }
+  }
+
+  function renderRooms(){
+    const sel = $('roomSelect');
+    const rooms = [...new Set(['public', ...S.rooms, S.room])].sort((a, b) => a === 'public' ? -1 : b === 'public' ? 1 : a.localeCompare(b));
+    sel.innerHTML = rooms.map(r => '<option value="' + esc(r) + '">' + esc(r === 'public' ? 'Public skies' : r) + '</option>').join('')
+      + '<option value="__code">Enter a room code…</option>';
+    sel.value = S.room;
+  }
+
+  function setDate(k){
+    if (!validKey(k)) return;
+    const t = todayKey();
+    S.date = k > t ? t : k;
+    load();
+  }
+  function setRoom(r){
+    if (!validRoom(r)) return;
+    S.room = r;
+    $('roomCode').hidden = true;
+    load();
+  }
+
+  $('prevDay').addEventListener('click', () => setDate(shiftKey(S.date, -1)));
+  $('nextDay').addEventListener('click', () => setDate(shiftKey(S.date, 1)));
+  $('todayBtn').addEventListener('click', () => setDate(todayKey()));
+  $('dateInput').addEventListener('change', e => { if (validKey(e.target.value)) setDate(e.target.value); else syncControls(); });
+  $('roomSelect').addEventListener('change', e => {
+    if (e.target.value === '__code') {
+      const box = $('roomCode'); box.hidden = false; box.value = ''; box.focus();
+      e.target.value = S.room;
+    } else setRoom(e.target.value);
+  });
+  $('roomCode').addEventListener('keydown', e => {
+    if (e.key === 'Enter') { const v = e.target.value.trim().toLowerCase(); if (validRoom(v)) setRoom(v); }
+    if (e.key === 'Escape') e.target.hidden = true;
+  });
+  $('retryBtn').addEventListener('click', () => {
+    S.mode = 'live'; document.body.classList.remove('is-sample'); $('setup').hidden = true;
+    boot(); load();
+  });
+  document.querySelectorAll('.view-toggle').forEach(btn => btn.addEventListener('click', () => {
+    const on = btn.getAttribute('aria-pressed') !== 'true';
+    btn.setAttribute('aria-pressed', String(on));
+    btn.textContent = on ? 'Chart' : 'Table';
+    const id = btn.dataset.for;
+    $(id + 'Chart').hidden = on; $(id + 'Table').hidden = !on;
+    if (!on) renderCharts();
+  }));
+
+  // ------------------------------------------------------------------ rendering
+  function renderAll(){
+    renderDay(); renderKpis(); renderFunnel(); renderCharts(); renderBoard(); renderLog(); renderLive();
+    S.firstRender = false;
+  }
+
+  function renderDay(){
+    const d = parseKey(S.date), isToday = S.date === todayKey();
+    $('dayDate').textContent = d.toLocaleDateString([], { weekday:'long', day:'numeric', month:'long', year:'numeric' })
+      + ' · ' + (S.room === 'public' ? 'Public skies' : 'Room ' + S.room);
+    const top = S.best[0];
+    const when = isToday ? ' today' : '';
+    let line;
+    if (!S.runs.length) line = isToday ? 'No swifts have flown this course yet today.' : 'No one flew this course on this day.';
+    else if (top && top.score >= HOME_AT) line = top.name + ' made it home' + when + ' with ' + top.score + ' windows.';
+    else if (top) line = top.name + ' flew furthest' + when + ', ' + top.score + (top.score === 1 ? ' window' : ' windows') + ', as far as ' + stageOf(stageForScore(top.score)).name.replace(/^The /, 'the ') + '.';
+    $('dayStory').textContent = line || '';
+  }
+
+  function setKpi(id, html){
+    const el = $(id);
+    if (el.innerHTML === html) return;
+    el.innerHTML = html;
+    if (!S.firstRender) { el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump'); }
+  }
+
+  function renderKpis(){
+    const runs = S.runs, n = runs.length;
+    const pilots = new Set(runs.map(r => r.user_id)).size;
+    const home = runs.filter(r => r.chapter_reached >= 4).length;
+    const top = S.best[0];
+    setKpi('kRuns', fmt(n));
+    const hourAgo = Date.now() - 3600e3;
+    const lastHour = runs.filter(r => new Date(r.created_at).getTime() >= hourAgo).length;
+    $('kRunsSub').textContent = S.date === todayKey() ? fmt(lastHour) + ' in the last hour' : (n ? 'on this course day' : 'no runs logged');
+    setKpi('kPilots', fmt(pilots));
+    $('kPilotsSub').textContent = pilots ? (n / pilots).toFixed(1) + ' runs per pilot' : 'nobody yet';
+    setKpi('kBest', top ? esc(top.score) + ' <small>' + esc(top.name) + '</small>' : '—');
+    $('kBestSub').textContent = top ? (top.score >= HOME_AT ? 'made it home' : 'reached ' + stageOf(stageForScore(top.score)).short) : 'no runs yet';
+    setKpi('kHome', n ? pctText(home, n) : '—');
+    $('kHomeSub').textContent = n ? fmt(home) + ' of ' + fmt(n) + ' runs' : 'no runs yet';
+  }
+
+  function renderFunnel(){
+    const n = S.runs.length;
+    const counts = STAGES.map(st => S.runs.filter(r => r.chapter_reached >= st.n).length);
+    let html = '';
+    STAGES.forEach((st, i) => {
+      if (i > 0) {
+        const prev = counts[i - 1];
+        html += '<div class="f-step">' + (prev ? pctText(counts[i], prev) + ' of those flew on' : '&nbsp;') + '</div>';
+      }
+      const w = n ? counts[i] / n * 100 : 0;
+      html += '<div class="f-row" title="' + esc(st.name + ': ' + counts[i] + ' runs') + '">'
+        + '<div class="f-lab"><b>' + esc(st.short) + '</b><small>' + esc(st.tag === 'Home' ? st.span : st.tag + ' · ' + st.span) + '</small></div>'
+        + '<div class="f-track"><div class="f-fill" style="width:' + w.toFixed(2) + '%;background:' + st.color + '"></div></div>'
+        + '<div class="f-val"><b>' + fmt(counts[i]) + '</b><small>' + (n ? pctText(counts[i], n) + ' of runs' : '—') + '</small></div></div>';
+    });
+    $('funnel').innerHTML = html;
+  }
+
+  function hourly(){
+    const c = new Array(24).fill(0);
+    for (const r of S.runs) c[new Date(r.created_at).getHours()]++;
+    return c;
+  }
+  function scoreBins(){
+    const c = new Array(HOME_AT + 1).fill(0);
+    for (const r of S.runs) c[Math.min(HOME_AT, Math.max(0, r.score | 0))]++;
+    return c;
+  }
+  const binLabel = i => i >= HOME_AT ? HOME_AT + '+' : String(i);
+  const binColor = i => stageOf(stageForScore(i)).color;
+
+  function median(arr){
+    if (!arr.length) return 0;
+    const s = arr.slice().sort((a, b) => a - b), m = s.length >> 1;
+    return s.length % 2 ? s[m] : Math.round((s[m - 1] + s[m]) / 2);
+  }
+
+  function renderCharts(){
+    const isToday = S.date === todayKey();
+    const nowH = new Date().getHours();
+    const hours = hourly();
+    if (!$('hoursChart').hidden) columnChart($('hoursChart'), {
+      values: hours,
+      color: i => isToday && i === nowH ? 'var(--gold)' : 'var(--bar)',
+      xLabel: i => i % 3 === 0 ? pad(i) + ':00' : null,
+      xLabelNarrow: i => i % 6 === 0 ? pad(i) + ':00' : null,
+      tip: i => '<b>' + pad(i) + ':00–' + pad(i) + ':59</b><span>' + fmt(hours[i]) + (hours[i] === 1 ? ' run' : ' runs') + (isToday && i === nowH ? ' · this hour so far' : '') + '</span>',
+      aria: 'Runs per hour. Busiest hour ' + pad(hours.indexOf(Math.max(...hours))) + ':00 with ' + Math.max(...hours) + ' runs.'
+    });
+    $('hoursTable').innerHTML = miniTable(['Hour', 'Runs'], hours.map((v, i) => [pad(i) + ':00', fmt(v)]));
+    $('hoursLegend').innerHTML = isToday ? '<span><i style="background:var(--gold)"></i>This hour, still counting</span><span><i style="background:var(--bar)"></i>Earlier hours</span>' : '';
+
+    const bins = scoreBins();
+    const n = S.runs.length;
+    $('scoresSub').textContent = n ? 'Windows flown per run · median ' + median(S.runs.map(r => r.score)) : 'Windows flown per run';
+    if (!$('scoresChart').hidden) columnChart($('scoresChart'), {
+      values: bins,
+      color: binColor,
+      xLabel: i => (i === 0 || i === 10 || i === 22 || i === HOME_AT) ? binLabel(i) : null,
+      xLabelNarrow: i => (i === 0 || i === 10 || i === 22 || i === HOME_AT) ? binLabel(i) : null,
+      bands: [10, 22, HOME_AT],
+      tip: i => '<b>' + (i >= HOME_AT ? HOME_AT + ' or more windows' : i + (i === 1 ? ' window' : ' windows')) + '</b><span>' + fmt(bins[i]) + (bins[i] === 1 ? ' run' : ' runs') + ' · ' + (n ? pctText(bins[i], n) : '0%') + ' · ' + stageOf(stageForScore(i)).short + '</span>',
+      aria: 'Score distribution across ' + n + ' runs.'
+    });
+    $('scoresTable').innerHTML = miniTable(['Score', 'Stage', 'Runs'], bins.map((v, i) => [binLabel(i), stageOf(stageForScore(i)).short, fmt(v)]));
+  }
+
+  function miniTable(head, rows){
+    return '<table><thead><tr>' + head.map((h, i) => '<th' + (i === head.length - 1 ? ' class="num"' : '') + '>' + esc(h) + '</th>').join('') + '</tr></thead><tbody>'
+      + rows.map(r => '<tr>' + r.map((c, i) => '<td' + (i === r.length - 1 ? ' class="num"' : '') + '>' + esc(c) + '</td>').join('') + '</tr>').join('') + '</tbody></table>';
+  }
+
+  function niceStep(max, count){
+    const raw = Math.max(1, max) / count;
+    const p = Math.pow(10, Math.floor(Math.log10(raw)));
+    const m = raw / p;
+    return Math.max(1, (m <= 1 ? 1 : m <= 2 ? 2 : m <= 5 ? 5 : 10) * p);
+  }
+
+  // One column chart for both "runs per hour" and "score distribution": one scale for marks, ticks and labels.
+  function columnChart(host, o){
+    const W = Math.max(240, Math.floor(host.clientWidth));
+    const H = W < 480 ? 170 : 200;
+    const narrow = W < 480;
+    const ml = 32, mr = 4, mt = 22, mb = 24;
+    const n = o.values.length;
+    const max = Math.max(0, ...o.values);
+    const step = niceStep(max, narrow ? 3 : 4);
+    const top = Math.max(step, Math.ceil(max / step) * step);
+    const iw = W - ml - mr, ih = H - mt - mb, base = mt + ih;
+    const band = iw / n;
+    const bw = Math.max(2, Math.min(24, band - 2));
+    const y = v => base - v / top * ih;
+    let s = '<svg width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + esc(o.aria) + '">';
+    for (let t = step; t <= top; t += step) {
+      s += '<line class="gridl" x1="' + ml + '" x2="' + (W - mr) + '" y1="' + y(t).toFixed(1) + '" y2="' + y(t).toFixed(1) + '"/>';
+      s += '<text class="tick" x="' + (ml - 8) + '" y="' + y(t).toFixed(1) + '" dy="0.32em" text-anchor="end">' + fmt(t) + '</text>';
+    }
+    s += '<text class="tick" x="' + (ml - 8) + '" y="' + base + '" dy="0.32em" text-anchor="end">0</text>';
+    if (o.bands) for (const b of o.bands) {
+      const x = (ml + b * band - 0.5).toFixed(1);
+      s += '<line class="band-l" x1="' + x + '" x2="' + x + '" y1="' + mt + '" y2="' + base + '"/>';
+    }
+    let peak = -1;
+    o.values.forEach((v, i) => {
+      if (v === max && max > 0 && peak < 0) peak = i;
+      if (v <= 0) return;
+      const x = ml + i * band + (band - bw) / 2, h = base - y(v), r = Math.min(4, bw / 2, h), t = base - h;
+      const d = 'M' + x.toFixed(1) + ',' + base + 'V' + (t + r).toFixed(1) + 'Q' + x.toFixed(1) + ',' + t.toFixed(1) + ' ' + (x + r).toFixed(1) + ',' + t.toFixed(1)
+        + 'H' + (x + bw - r).toFixed(1) + 'Q' + (x + bw).toFixed(1) + ',' + t.toFixed(1) + ' ' + (x + bw).toFixed(1) + ',' + (t + r).toFixed(1) + 'V' + base + 'Z';
+      s += '<path class="bar" data-i="' + i + '" d="' + d + '" fill="' + o.color(i) + '"/>';
+    });
+    s += '<line class="base" x1="' + ml + '" x2="' + (W - mr) + '" y1="' + (base + .5) + '" y2="' + (base + .5) + '"/>';
+    if (peak >= 0) {
+      const cx = Math.min(W - mr - 8, Math.max(ml + 8, ml + peak * band + band / 2));
+      s += '<text class="peak" x="' + cx.toFixed(1) + '" y="' + (y(max) - 7).toFixed(1) + '" text-anchor="middle">' + fmt(max) + '</text>';
+    }
+    const lab = narrow ? o.xLabelNarrow : o.xLabel;
+    for (let i = 0; i < n; i++) {
+      const l = lab(i);
+      if (l == null) continue;
+      const cx = ml + i * band + band / 2;
+      const anchor = i === 0 && band < 30 ? 'start' : i === n - 1 && band < 30 ? 'end' : 'middle';
+      const ax = anchor === 'start' ? ml + i * band + (band - bw) / 2 : anchor === 'end' ? ml + i * band + (band + bw) / 2 : cx;
+      s += '<text class="xl" x="' + ax.toFixed(1) + '" y="' + (H - 6) + '" text-anchor="' + anchor + '">' + esc(l) + '</text>';
+    }
+    for (let i = 0; i < n; i++) {
+      s += '<rect class="hit" data-i="' + i + '" x="' + (ml + i * band).toFixed(1) + '" y="' + mt + '" width="' + band.toFixed(1) + '" height="' + ih + '" fill="transparent"/>';
+    }
+    s += '</svg>';
+    host.innerHTML = s + (max === 0 ? '<div class="empty-note">No runs to chart yet</div>' : '');
+    host._tip = o.tip;
+    if (!host._wired) {
+      host._wired = true;
+      const move = e => {
+        const t = e.target.closest && e.target.closest('.hit');
+        const svg = host.querySelector('svg');
+        if (!t || !svg) return hideTip(host);
+        const i = t.dataset.i;
+        svg.setAttribute('data-h', i);
+        svg.querySelectorAll('.bar').forEach(b => b.classList.toggle('on', b.dataset.i === i));
+        showTip(host._tip(+i), e);
+      };
+      host.addEventListener('pointermove', move);
+      host.addEventListener('pointerdown', move);
+      host.addEventListener('pointerleave', () => hideTip(host));
+    }
+  }
+
+  function showTip(html, e){
+    const tip = $('tip');
+    tip.innerHTML = html; tip.hidden = false;
+    const r = tip.getBoundingClientRect();
+    let x = e.clientX + 14, yy = e.clientY - r.height - 12;
+    if (x + r.width > innerWidth - 8) x = e.clientX - r.width - 14;
+    if (yy < 8) yy = e.clientY + 16;
+    tip.style.left = Math.max(8, x) + 'px'; tip.style.top = yy + 'px';
+  }
+  function hideTip(host){
+    $('tip').hidden = true;
+    const svg = host && host.querySelector('svg');
+    if (svg) { svg.removeAttribute('data-h'); svg.querySelectorAll('.bar.on').forEach(b => b.classList.remove('on')); }
+  }
+
+  function trail(stageN){
+    return '<span class="trail" aria-hidden="true">' + STAGES.map(st =>
+      '<i style="--w:' + (st.n === 4 ? 3 : st.n === 1 ? 10 : 12) + ';' + (stageN >= st.n ? 'background:' + st.color : '') + '"></i>').join('') + '</span>';
+  }
+
+  function renderBoard(){
+    const rows = S.best;
+    $('board').innerHTML = rows.map((r, i) => {
+      const st = stageOf(r.chapter_reached);
+      return '<li class="lb-row"><span class="rank">' + (i + 1) + '</span>'
+        + '<span class="who"><b>' + esc(r.name) + '</b><small>' + esc(r.chapter_reached >= 4 ? 'Made it home' : st.short) + ' · ' + flight(r.duration_ms) + '</small></span>'
+        + trail(r.chapter_reached)
+        + '<span class="lb-score">' + esc(r.score) + '</span></li>';
+    }).join('');
+    $('boardNote').hidden = rows.length > 0;
+    $('boardNote').textContent = 'No finished runs for this day yet.';
+  }
+
+  function renderLog(){
+    const rows = S.runs.slice(0, 30);
+    const now = Date.now();
+    $('logBody').innerHTML = rows.map(r => {
+      const st = stageOf(r.chapter_reached);
+      const f = S.fresh.get(r.id);
+      const age = f ? now - f : Infinity;
+      const fresh = age < 2600;
+      return '<tr' + (fresh ? ' class="fresh" style="--d:-' + age + 'ms"' : '') + '>'
+        + '<td>' + clock(r.created_at) + '</td>'
+        + '<td class="pilot">' + esc(r.name) + '</td>'
+        + '<td class="num"><b>' + esc(r.score) + '</b></td>'
+        + '<td><span class="reach"><i style="background:' + st.color + '"></i>' + esc(r.chapter_reached >= 4 ? 'Home' : st.short) + '</span></td>'
+        + '<td class="num">' + flight(r.duration_ms) + '</td>'
+        + '<td class="num hide-sm">' + fmt(r.beats) + '</td>'
+        + '<td class="num hide-sm">' + fmt(r.distance) + ' m</td></tr>';
+    }).join('');
+    $('logBody').querySelectorAll('tr.fresh td').forEach(td => { td.style.animationDelay = td.parentNode.style.getPropertyValue('--d'); });
+    $('logNote').hidden = rows.length > 0;
+    $('logNote').textContent = 'No runs logged for this day.';
+    $('logFoot').textContent = S.runs.length > rows.length ? 'Showing the latest ' + rows.length + ' of ' + fmt(S.runs.length) + ' runs.' : '';
+    const live = S.mode === 'live' && S.runsLive;
+    $('logSub').textContent = S.mode === 'sample' ? 'Newest first · sample runs arrive every few seconds' : live ? 'Newest first · new runs appear as they land' : 'Newest first';
+  }
+
+  function renderLive(popKey){
+    const isToday = S.date === todayKey();
+    const topic = 'flight:' + S.room + ':' + todayKey();
+    $('liveChan').textContent = isToday ? topic : '';
+    const list = $('liveList'), note = $('liveNote');
+    if (!isToday) {
+      list.innerHTML = '';
+      note.hidden = false;
+      note.innerHTML = 'Live pilots are only shown for today’s course.<button class="pill-btn" type="button" id="goToday">Go to today</button>';
+      $('goToday').onclick = () => setDate(todayKey());
+      $('liveSub').textContent = 'Not tracking a past day';
+      return;
+    }
+    const order = { flying:0, down:1, title:2 };
+    const pilots = [...S.live.values()].sort((a, b) => (order[a.state] ?? 3) - (order[b.state] ?? 3) || b.score - a.score || a.name.localeCompare(b.name));
+    const flying = pilots.filter(p => p.state === 'flying').length;
+    $('liveSub').textContent = pilots.length ? flying + ' flying · ' + pilots.length + ' on the course' : 'Nobody on the course';
+    const label = { flying:'Flying', down:'Down', title:'Waiting' };
+    list.innerHTML = pilots.map(p =>
+      '<li class="live-row"><span class="state ' + esc(p.state) + '"><i></i>' + (label[p.state] || 'Online') + '</span>'
+      + '<span class="who"><b>' + esc(p.name) + '</b><small>' + (p.state === 'down' ? 'crashed at ' + stageOf(stageForScore(p.score)).short : 'joined ' + ago(p.joined_at)) + '</small></span>'
+      + '<span class="live-score' + (popKey === p.key ? ' pop' : '') + '">' + esc(p.score) + '</span></li>').join('');
+    note.hidden = pilots.length > 0 && !S.liveError;
+    note.textContent = S.liveError ? 'Could not join the live channel. Pilots will appear once Realtime reconnects.'
+      : 'No one is flying right now. Pilots show up here the moment they open the game.';
+  }
+
+  // ------------------------------------------------------------------ sample data (clearly labelled, never real)
+  function hash(str){ let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+  function rng(seed){ return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+  const NAMES = ['Mira','Arif','Wen Li','Priya','Jonas','Siti','Kenji','Ana','Dev','Lin','Ravi','Noor','Tomas','Yuki','Hana','Omar','Zoe','Faiz','Mei','Leo','Iris','Bao','Nadia','Theo','Aisha','Kai','Rosa','Hiro','Elif','Sam','Joon','Tara','Felix','Lena','Raf','Ines'];
+  let sampleId = 900000;
+
+  function makeRun(r, name, uid, room, date, score, at){
+    const duration_ms = Math.round(score * (1250 + r() * 500) + 900 + r() * 2200);
+    return { id: ++sampleId, user_id: uid, name, room, course_date: date, score,
+      beats: Math.round(duration_ms / 1000 * (2.2 + r() * 1.2)), distance: Math.round(score * 26 + 8 + r() * 18),
+      duration_ms, chapter_reached: stageForScore(score), created_at: new Date(at).toISOString() };
+  }
+
+  function sampleDay(date, room){
+    const r = rng(hash(date + '|' + room));
+    const rooms = ['public', 'kit-club', 'builders-sg'];
+    const isToday = date === todayKey();
+    const start = parseKey(date).getTime();
+    const end = isToday ? Date.now() : start + 864e5 - 1;
+    const total = Math.round((room === 'public' ? 150 + r() * 70 : 18 + r() * 16) * (isToday ? Math.max(0.15, (end - start) / 864e5) : 1));
+    const pilots = NAMES.slice(0, room === 'public' ? 30 : 7).map((name, i) => ({ name, uid: 'sample-' + room + '-' + i, skill: 2.5 + r() * 6.5 + (i % 9 === 0 ? 6 : 0), w: 0.4 + r() }));
+    const wsum = pilots.reduce((a, p) => a + p.w, 0);
+    const activity = h => 0.15 + Math.exp(-((h - 13.5) ** 2) / 8) + 1.2 * Math.exp(-((h - 20.5) ** 2) / 5);
+    const runs = [];
+    for (let k = 0; k < total; k++) {
+      let pick = r() * wsum, p = pilots[0];
+      for (const q of pilots) { pick -= q.w; if (pick <= 0) { p = q; break; } }
+      let at;
+      for (let tries = 0; tries < 40; tries++) {
+        at = start + r() * (end - start);
+        if (r() * 2.2 < activity(new Date(at).getHours() + new Date(at).getMinutes() / 60)) break;
+      }
+      const score = Math.min(46, Math.floor(-Math.log(1 - r() * 0.999) * p.skill));
+      runs.push(makeRun(r, p.name, p.uid, room, date, score, at));
+    }
+    runs.sort((a, b) => (a.created_at < b.created_at ? 1 : -1));
+    return { runs, rooms };
+  }
+
+  function stopSampleLive(){ clearInterval(S.sampleTimer); S.sampleTimer = 0; }
+
+  function startSampleLive(){
+    stopSampleLive();
+    S.live.clear();
+    if (S.date === todayKey()) {
+      const now = Date.now();
+      const seed = [['Mira','flying',17,7],['Arif','flying',5,3],['Wen Li','title',0,1],['Priya','down',12,12]];
+      seed.forEach(([name, state, score, mins], i) =>
+        S.live.set('sample-live-' + i, { key:'sample-live-' + i, name, state, score, joined_at: new Date(now - mins * 60000).toISOString(), downAt: now }));
+      S.sampleTimer = setInterval(sampleTick, 1300);
+    }
+    renderLive();
+  }
+
+  function sampleTick(){
+    if (S.mode !== 'sample' || S.date !== todayKey()) return stopSampleLive();
+    const now = Date.now();
+    let pop = null;
+    for (const p of S.live.values()) {
+      if (p.state === 'flying') {
+        if (Math.random() < 0.05 + p.score * 0.003) {
+          p.state = 'down'; p.downAt = now;
+          onInsert(makeRun(Math.random, p.name, 'sample-' + S.room + '-live-' + p.key, S.room, S.date, p.score, now));
+        } else if (Math.random() < 0.7) { p.score++; pop = p.key; }
+      } else if (p.state === 'down' && now - p.downAt > 5000) { p.state = 'title'; p.score = 0; p.downAt = now; }
+      else if (p.state === 'title' && now - (p.downAt || 0) > 2500 && Math.random() < 0.25) { p.state = 'flying'; p.score = 0; }
+    }
+    renderLive(pop);
+  }
+
+  // ------------------------------------------------------------------ resize + clock
+  let rz = 0;
+  const ro = new ResizeObserver(() => { cancelAnimationFrame(rz); rz = requestAnimationFrame(renderCharts); });
+  ro.observe($('hoursChart')); ro.observe($('scoresChart'));
+  setInterval(() => {
+    // roll over at midnight when viewing "today", and keep relative times fresh
+    if (S.date < todayKey() && $('todayBtn').disabled) setDate(todayKey());
+    else { syncControls(); renderLive(); renderKpis(); }
+  }, 60000);
+
+  boot();
+  renderRooms();
+  load();
+})();
+</script>
+</body>
+</html>

@@ -85,7 +85,7 @@ kbd{font:600 12px/1 var(--display);padding:3px 6px 4px;border-radius:6px;backgro
 @keyframes blink{50%{opacity:.45}}
 
 /* ---------- chapter card ---------- */
-.chapter-card{position:fixed;z-index:4;left:0;right:0;top:24vh;display:grid;justify-items:center;gap:6px;text-align:center;pointer-events:none;padding-inline:max(16px,env(safe-area-inset-left,0px))}
+.chapter-card{position:fixed;z-index:4;left:0;right:0;top:max(26vh,calc(190px + env(safe-area-inset-top,0px)));display:grid;justify-items:center;gap:6px;text-align:center;pointer-events:none;padding-inline:max(16px,env(safe-area-inset-left,0px))}
 .chapter-card.go{animation:card 3.6s ease-in-out forwards}
 @keyframes card{0%{opacity:0;transform:translateY(10px)}14%{opacity:1;transform:none}78%{opacity:1}100%{opacity:0;transform:translateY(-6px)}}
 .card-n{font:700 12px/1 var(--display);letter-spacing:.3em;text-transform:uppercase;color:var(--gold)}
@@ -113,6 +113,16 @@ kbd{font:600 12px/1 var(--display);padding:3px 6px 4px;border-radius:6px;backgro
 .pause-inner h2{margin:0;font:800 48px/1 var(--display);letter-spacing:-.03em}
 
 @media (prefers-reduced-motion:reduce){.score.pop,.start,.toast.go,.edge.go{animation:none}.chapter-card.go{animation-duration:.01s;animation-delay:0s}.jr-seg i,.jr-kit{transition:none}}
+.online{pointer-events:auto;font-size:14px;color:var(--ink-dim)}
+.online button{font:inherit;color:var(--gold);background:none;border:0;padding:5px 8px;cursor:pointer}
+#inviteLink{display:block;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text;touch-action:pan-y}
+#flightFeed{position:fixed;z-index:6;bottom:max(12px,env(safe-area-inset-bottom));left:0;right:0;text-align:center;white-space:normal;pointer-events:none}
+#dailyBest{width:min(260px,100%);color:var(--ink-dim)}
+#dailyBest h2{margin:0;font:italic 500 20px var(--story)}
+#dailyBest ol{margin:5px 0 0;padding-left:24px;text-align:left}
+#dailyBest li span{float:right;margin-left:12px}
+#dailyBest .own{color:var(--gold)}
+@media (max-height:700px){.title-screen{gap:10px;padding-bottom:max(12px,env(safe-area-inset-bottom))}}
 </style>
 </head>
 <body>
@@ -128,6 +138,7 @@ kbd{font:600 12px/1 var(--display);padding:3px 6px 4px;border-radius:6px;backgro
     <div class="score" id="score" aria-live="polite">0</div>
     <div class="journey" id="jHud"></div>
     <div class="now" id="chapterNow">Chapter I · The Sea Arches</div>
+    <div class="hint" id="hudFlying" hidden></div>
     <div class="toast" id="toast"></div>
   </div>
   <div class="tools ui">
@@ -135,6 +146,7 @@ kbd{font:600 12px/1 var(--display);padding:3px 6px 4px;border-radius:6px;backgro
     <button class="icon-btn" id="muteBtn" type="button" aria-label="Mute sound"></button>
   </div>
 </header>
+<div class="toast" id="flightFeed" role="status"></div>
 
 <section class="title-screen" id="title">
   <p class="kicker" id="kicker">A short flight in three chapters</p>
@@ -146,6 +158,14 @@ kbd{font:600 12px/1 var(--display);padding:3px 6px 4px;border-radius:6px;backgro
     <li><span data-icon="R"></span><span><b>Click the right side</b> to beat the right wing. Kit drifts left.</span></li>
     <li><span data-icon="B"></span><span><b>Alternate sides</b> to climb straight.</span></li>
   </ul>
+  <div>
+    <span class="hint" id="onlineStatus">Online play is off</span>
+    <div class="online ui" id="onlineTools" hidden>
+      <span id="pilotName"></span><button id="rerollName" type="button">New name</button>
+      <button id="friendRoom" type="button">Fly with friends</button>
+      <span id="inviteLink" hidden></span>
+    </div>
+  </div>
   <p class="start" id="startPrompt">Loading the coast…</p>
 </section>
 
@@ -166,6 +186,10 @@ kbd{font:600 12px/1 var(--display);padding:3px 6px 4px;border-radius:6px;backgro
       <div><dt>Wingbeats</dt><dd id="oBeats">0</dd></div>
       <div><dt>Distance</dt><dd id="oDist">0 m</dd></div>
     </dl>
+    <section id="dailyBest" hidden>
+      <h2 id="dailyTitle"></h2>
+      <ol id="dailyRows"></ol>
+    </section>
     <div class="actions">
       <button class="primary" id="againBtn" type="button">Fly again</button>
     </div>
@@ -182,6 +206,8 @@ kbd{font:600 12px/1 var(--display);padding:3px 6px 4px;border-radius:6px;backgro
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
 <script src="assets.js"></script>
+<script src="supabase-config.js"></script>
+<script src="multiplayer.js"></script>
 <script>
 (function(){
   const $ = id => document.getElementById(id);
@@ -600,6 +626,7 @@ kbd{font:600 12px/1 var(--display);padding:3px 6px 4px;border-radius:6px;backgro
 
   function begin(){
     screen('play'); state = 'play'; paintPause();
+    multiplayer?.takeoff();
     showCard(CH[0].n, CH[0].name, CH[0].line);
   }
   function input(side){
@@ -610,12 +637,13 @@ kbd{font:600 12px/1 var(--display);padding:3px 6px 4px;border-radius:6px;backgro
     if (state === 'ready') begin();
     if (side === 0){ flap(-1); flap(1); } else flap(side);
   }
-  function pause(){ if (state !== 'play') return; state = 'paused'; screen('pause'); paintPause(); }
-  function resume(){ if (state !== 'paused') return; state = 'play'; screen('play'); paintPause(); }
+  function pause(){ if (state !== 'play') return; state = 'paused'; screen('pause'); paintPause(); multiplayer?.presence(); }
+  function resume(){ if (state !== 'paused') return; state = 'play'; screen('play'); paintPause(); multiplayer?.presence(); }
 
   function crash(intoWall){
     if (state !== 'play') return;
     state = 'dead'; deadT = 0; shake = reduceMotion ? 0 : 0.5; hitWall = intoWall;
+    multiplayer?.crash({ score, beats, distance: -pos.z, chapter: chapterForScore(score) + 1 });
     thud();
     for (let i=0;i<26;i++) emit(pos, tmpV2.set(rand(-4,4), rand(0,6), rand(-3,4)), ['#3d63a8','#f4e9d8','#e8513a','#2f4a80'][i%4], rand(0.9,1.6), rand(1,1.7), 6);
     if (intoWall) vel.set(vel.x*0.3, Math.min(vel.y, 2), 0);
@@ -639,6 +667,7 @@ kbd{font:600 12px/1 var(--display);padding:3px 6px 4px;border-radius:6px;backgro
 
   function passGate(g){
     g.passed = true; score++;
+    multiplayer?.presence();
     scoreEl.textContent = score; restart(scoreEl, 'pop');
     paintJourney(jHud, score);
     const d = Math.hypot(pos.x - g.hx, pos.y - g.cy);
@@ -679,6 +708,7 @@ kbd{font:600 12px/1 var(--display);padding:3px 6px 4px;border-radius:6px;backgro
     e.currentTarget.blur();
     if (state !== 'dead' || deadT < 0.5) return;
     reset(); state = 'ready'; screen('title');
+    multiplayer?.presence();
   });
   document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
 
@@ -833,12 +863,21 @@ kbd{font:600 12px/1 var(--display);padding:3px 6px 4px;border-radius:6px;backgro
     }
   }
 
+  const multiplayer = window.createSwiftMultiplayer({
+    $, store, scene, dateKey, homeAt: HOME_AT, hashStr, restart,
+    bird: () => A?.bird,
+    status: () => ({ state: state === 'play' ? 'flying' : state === 'dead' ? 'down' : 'title', score }),
+    position: () => ({ x: pos.x, y: pos.y, z: pos.z, roll, pitch, yaw,
+      wl: flapCurve(wing.L), wr: flapCurve(wing.R), s: score })
+  });
+
   paintMute(); paintPause(); screen('title');
   let last = performance.now();
   function frame(now){
     const dt = Math.min(0.033, Math.max(0, (now - last)/1000));
     last = now;
     if (state !== 'paused') update(dt);
+    multiplayer?.frame(now);
     renderer.render(scene, camera);
     requestAnimationFrame(frame);
   }
