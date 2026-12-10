@@ -73,6 +73,11 @@ kbd{font:600 12px/1 var(--display);padding:3px 6px 4px;border-radius:6px;backgro
 
 /* ---------- title ---------- */
 .title-screen{position:fixed;z-index:4;left:0;bottom:0;padding-left:max(clamp(20px,6vw,88px),env(safe-area-inset-left,0px));padding-right:max(20px,env(safe-area-inset-right,0px));padding-bottom:calc(clamp(24px,8vh,80px) + env(safe-area-inset-bottom,0px));width:min(600px,100%);display:grid;gap:20px;pointer-events:none}
+.kicker:empty{display:none}
+.how{display:flex;align-items:center;gap:10px;color:var(--ink-dim);font-weight:600}
+.how svg{width:44px;height:32px;flex:none}
+.best-line{margin:0;font:600 14px/1 var(--display);letter-spacing:.14em;text-transform:uppercase;color:var(--ink-dim)}
+.best-line b{color:var(--ink);font-size:20px;letter-spacing:0;margin-left:6px}
 .kicker{margin:0;font:600 12px/1 var(--display);letter-spacing:.2em;text-transform:uppercase;color:var(--gold)}
 .game-title{margin:0;font:800 clamp(64px,12vw,124px)/.82 var(--display);letter-spacing:-.045em}
 .game-title span{display:block;color:var(--gold)}
@@ -137,7 +142,6 @@ kbd{font:600 12px/1 var(--display);padding:3px 6px 4px;border-radius:6px;backgro
   <div class="hud-center" id="hudCenter" hidden>
     <div class="score" id="score" aria-live="polite">0</div>
     <div class="journey" id="jHud"></div>
-    <div class="now" id="chapterNow">Chapter I · The Sea Arches</div>
     <div class="hint" id="hudFlying" hidden></div>
     <div class="toast" id="toast"></div>
   </div>
@@ -149,15 +153,9 @@ kbd{font:600 12px/1 var(--display);padding:3px 6px 4px;border-radius:6px;backgro
 <div class="toast" id="flightFeed" role="status"></div>
 
 <section class="title-screen" id="title">
-  <p class="kicker" id="kicker">A short flight in three chapters</p>
+  <p class="kicker" id="kicker"></p>
   <h1 class="game-title">Swift <span>Home</span></h1>
-  <p class="story">A storm scattered the flock. Kit, the youngest swift, has to reach the lighthouse before dark.</p>
-  <div class="journey" id="jTitle"></div>
-  <ul class="controls">
-    <li><span data-icon="L"></span><span><b>Click the left side</b> to beat the left wing. Kit drifts right.</span></li>
-    <li><span data-icon="R"></span><span><b>Click the right side</b> to beat the right wing. Kit drifts left.</span></li>
-    <li><span data-icon="B"></span><span><b>Alternate sides</b> to climb straight.</span></li>
-  </ul>
+  <div class="how"><span data-icon="L"></span><span>Click left or right to flap</span><span data-icon="R"></span></div>
   <div>
     <span class="hint" id="onlineStatus">Online play is off</span>
     <div class="online ui" id="onlineTools" hidden>
@@ -166,26 +164,14 @@ kbd{font:600 12px/1 var(--display);padding:3px 6px 4px;border-radius:6px;backgro
       <span id="inviteLink" hidden></span>
     </div>
   </div>
-  <p class="start" id="startPrompt">Loading the coast…</p>
-</section>
-
-<section class="chapter-card" id="card" hidden>
-  <span class="card-n" id="cardN"></span>
-  <h2 class="card-name" id="cardName"></h2>
-  <p class="card-line" id="cardLine"></p>
+  <p class="start" id="startPrompt">Loading…</p>
 </section>
 
 <section class="center-screen ui" id="over" hidden>
   <div class="over-inner">
-    <p class="story" id="overLine"></p>
-    <div class="big"><b id="oScore">0</b><span>windows</span></div>
+    <div class="big"><b id="oScore">0</b></div>
     <span class="badge" id="newBest" hidden>New best</span>
-    <div class="journey" id="jOver"></div>
-    <dl class="facts">
-      <div><dt>Best</dt><dd id="oBest">0</dd></div>
-      <div><dt>Wingbeats</dt><dd id="oBeats">0</dd></div>
-      <div><dt>Distance</dt><dd id="oDist">0 m</dd></div>
-    </dl>
+    <p class="best-line">Best <b id="oBest">0</b></p>
     <section id="dailyBest" hidden>
       <h2 id="dailyTitle"></h2>
       <ol id="dailyRows"></ol>
@@ -199,7 +185,7 @@ kbd{font:600 12px/1 var(--display);padding:3px 6px 4px;border-radius:6px;backgro
 <section class="center-screen" id="pause" hidden>
   <div class="pause-inner">
     <h2>Paused</h2>
-    <p class="story">Click anywhere to keep flying.</p>
+    <p class="story">Click to resume</p>
   </div>
 </section>
 
@@ -265,7 +251,7 @@ kbd{font:600 12px/1 var(--display);padding:3px 6px 4px;border-radius:6px;backgro
     journeys.push(j);
     return j;
   }
-  const jHud = makeJourney($('jHud'), false), jTitle = makeJourney($('jTitle'), true), jOver = makeJourney($('jOver'), true);
+  const jHud = makeJourney($('jHud'), false);
   function paintJourney(j, s){
     CH.forEach((c, i) => { j.fills[i].style.width = (clamp((s - c.from)/(c.to - c.from), 0, 1)*100) + '%'; });
     j.kit.style.left = (Math.min(s, HOME_AT)/HOME_AT*100) + '%';
@@ -290,7 +276,6 @@ kbd{font:600 12px/1 var(--display);padding:3px 6px 4px;border-radius:6px;backgro
   function hashStr(s){ let h = 2166136261; for (let i=0;i<s.length;i++){ h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
   const today = new Date();
   const dateKey = today.getFullYear() + '-' + String(today.getMonth()+1).padStart(2,'0') + '-' + String(today.getDate()).padStart(2,'0');
-  $('kicker').textContent = 'Today’s flight · ' + today.toLocaleDateString(undefined, { month:'long', day:'numeric' });
   let crng = Math.random;
   const crand = (a,b) => a + crng()*(b-a);
 
@@ -478,12 +463,6 @@ kbd{font:600 12px/1 var(--display);padding:3px 6px 4px;border-radius:6px;backgro
   function paintPause(){ const p = state === 'paused'; pauseBtn.innerHTML = p ? ICON_PLAY : ICON_PAUSE; pauseBtn.setAttribute('aria-label', p ? 'Resume' : 'Pause'); }
   function restart(el, cls){ el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); }
   function toast(text){ const t = $('toast'); t.textContent = text; restart(t, 'go'); }
-  let cardTimer = 0;
-  function showCard(n, name, line){
-    $('cardN').textContent = n; $('cardName').textContent = name; $('cardLine').textContent = line;
-    const c = $('card'); c.hidden = false; restart(c, 'go');
-    clearTimeout(cardTimer); cardTimer = setTimeout(() => { c.hidden = true; }, 3700);
-  }
   function screen(name){
     $('title').hidden = name !== 'title';
     $('scrimTitle').hidden = name !== 'title';
@@ -605,7 +584,6 @@ kbd{font:600 12px/1 var(--display);padding:3px 6px 4px;border-radius:6px;backgro
     for (let i=0;i<7;i++) spawnGate();
     slots.forEach((s, i) => placeSlot(s, 12 - (i % SLOT_N)*SLOT_STEP - (s.side > 0 ? SLOT_STEP/2 : 0)));
     scoreEl.textContent = '0';
-    $('chapterNow').textContent = CH[0].n + ' · ' + CH[0].name;
     journeys.forEach(j => paintJourney(j, 0));
   }
 
@@ -627,7 +605,6 @@ kbd{font:600 12px/1 var(--display);padding:3px 6px 4px;border-radius:6px;backgro
   function begin(){
     screen('play'); state = 'play'; paintPause();
     multiplayer?.takeoff();
-    showCard(CH[0].n, CH[0].name, CH[0].line);
   }
   function input(side){
     if (state === 'loading') return;
@@ -649,19 +626,10 @@ kbd{font:600 12px/1 var(--display);padding:3px 6px 4px;border-radius:6px;backgro
     if (intoWall) vel.set(vel.x*0.3, Math.min(vel.y, 2), 0);
     const prevBest = best;
     if (score > best){ best = score; store.set('swift-best', String(best)); }
-    let line;
-    if (score >= HOME_AT) line = 'Kit made it home, then flew ' + (score - HOME_AT) + ' more ' + (score - HOME_AT === 1 ? 'window' : 'windows') + ' past the lighthouse.';
-    else {
-      const left = HOME_AT - score;
-      line = 'Kit came down ' + CH[chapterForScore(score)].fail + ', ' + left + (left === 1 ? ' window' : ' windows') + ' from home.';
-    }
-    $('overLine').textContent = line;
+    $('kicker').textContent = best ? 'Best ' + best : '';
     $('oScore').textContent = score;
     $('oBest').textContent = best;
-    $('oBeats').textContent = beats;
-    $('oDist').textContent = Math.round(-pos.z) + ' m';
     $('newBest').hidden = !(score > prevBest && score > 0);
-    paintJourney(jOver, score);
     paintPause();
   }
 
@@ -673,7 +641,7 @@ kbd{font:600 12px/1 var(--display);padding:3px 6px 4px;border-radius:6px;backgro
     const d = Math.hypot(pos.x - g.hx, pos.y - g.cy);
     const centred = d < g.r*0.3;
     cleanStreak = centred ? cleanStreak + 1 : 0;
-    if (centred) toast(cleanStreak > 1 ? 'Right through the middle ×' + cleanStreak : 'Right through the middle');
+    if (centred) toast(cleanStreak > 1 ? 'Perfect ×' + cleanStreak : 'Perfect');
     chime(score, centred);
     for (let i=0;i<10;i++){
       const a = Math.random()*Math.PI*2;
@@ -682,14 +650,11 @@ kbd{font:600 12px/1 var(--display);padding:3px 6px 4px;border-radius:6px;backgro
     const ch = chapterForScore(score);
     if (ch !== curChapter){
       curChapter = ch; envTarget = ch;
-      $('chapterNow').textContent = CH[ch].n + ' · ' + CH[ch].name;
-      showCard(CH[ch].n, CH[ch].name, CH[ch].line);
       fanfare();
     }
     if (score === HOME_AT && !homeReached){
       homeReached = true;
-      $('chapterNow').textContent = 'Home · bonus flight';
-      showCard('Home', 'The flock saw a red scarf', 'Kit made it to the lighthouse. Keep flying for a record.');
+      toast('Home!');
       fanfare();
     }
   }
@@ -892,8 +857,8 @@ kbd{font:600 12px/1 var(--display);padding:3px 6px 4px;border-radius:6px;backgro
       setupAssets(assets);
       reset();
       state = 'ready';
-      $('startPrompt').textContent = 'Click either side to take off';
-      if (best > 0) $('kicker').textContent += ' · Best ' + best;
+      $('startPrompt').textContent = 'Click to play';
+      if (best > 0) $('kicker').textContent = 'Best ' + best;
     })
     .catch(err => {
       console.error(err);
